@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hardware Simulator — Simulador Interactivo de Montaje PC</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo-retro-pc.svg" />
+  <link rel="stylesheet" href="css/styles.css?v=2" />
+</head>
+<body>
+  <!-- PANTALLA / MODAL DE SELECCIÓN DE NIVEL AL INICIAR -->
+  <div id="difficulty-modal" class="modal-backdrop active" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="welcome-card">
+      <div class="welcome-header">
+        <div class="brand-lockup">
+          <img class="retro-pc-logo large" src="assets/logo-retro-pc.svg" alt="Icono Hardware Simulator" draggable="false" />
+          <div class="brand-text">
+            <span class="brand-name">HARDWARE SIMULATOR</span>
+            <span class="brand-sub">MONTAJE DE EQUIPOS &amp; UEFI/BIOS</span>
+          </div>
+        </div>
+        <div class="welcome-badge">v1.0 · PC Moderno ATX</div>
+      </div>
+
+      <div class="welcome-body">
+        <h1 id="welcome-title">Simulador Interactivo de Montaje de Equipos</h1>
+        <p class="welcome-lead">
+          Aprende a ensamblar y configurar paso a paso un ordenador de escritorio moderno a través de <strong>8 fases completas</strong> (montaje hardware + configuración UEFI/BIOS).
+          Selecciona el nivel formativo para ajustar las ayudas visuales, las comprobaciones técnicas y el rigor del montaje:
+        </p>
+
+        <div class="level-grid" id="level-selector">
+          <button type="button" class="level-card" data-level="fpb">
+            <div class="level-top">
+              <span class="level-pill fpb">Iniciación</span>
+              <span class="level-check" aria-hidden="true">✓</span>
+            </div>
+            <h2>FP Básica</h2>
+            <p class="level-desc">Entorno guiado paso a paso para familiarizarse con cada componente y su ubicación.</p>
+            <ul class="level-features">
+              <li>Zonas destino resaltadas y etiquetadas</li>
+              <li>Indicador verde de alineación en la ruleta</li>
+              <li>RAM flexible (con aviso de Dual Channel)</li>
+              <li>Panel frontal (<code>F_PANEL</code>) simplificado en bloque</li>
+              <li>UEFI guiada (reloj asistido, 1º USB, Secure Boot y VT-x)</li>
+            </ul>
+          </button>
+
+          <button type="button" class="level-card selected" data-level="smr">
+            <div class="level-top">
+              <span class="level-pill smr">Recomendado · Estándar</span>
+              <span class="level-check" aria-hidden="true">✓</span>
+            </div>
+            <h2>SMR</h2>
+            <p class="level-desc">Nivel de Ciclo Medio: montaje realista con validación técnica y reconocimiento de conectores.</p>
+            <ul class="level-features">
+              <li>Destinos visibles sin etiqueta de chivato</li>
+              <li>Orientación obligatoria (CPU, RAM, M.2, cables)</li>
+              <li><strong>Dual Channel obligatorio</strong> (ranuras A2 y B2)</li>
+              <li>Zoom de <code>F_PANEL</code> por bloques + vídeo en GPU</li>
+              <li>UEFI: reloj, Boot USB→NVMe, Secure Boot, TPM, clave y VT-x</li>
+            </ul>
+          </button>
+
+          <button type="button" class="level-card" data-level="asir">
+            <div class="level-top">
+              <span class="level-pill asir">Técnico · Exigente</span>
+              <span class="level-check" aria-hidden="true">✓</span>
+            </div>
+            <h2>ASIR</h2>
+            <p class="level-desc">Nivel de Ciclo Superior: sin pistas visuales en el chasis y verificación estricta de taller.</p>
+            <ul class="level-features">
+              <li>Sin resaltado de zonas destino en el equipo</li>
+              <li>Chapa I/O y orden de seguridad eléctrica obligatorios</li>
+              <li><code>F_PANEL</code> <strong>pin a pin</strong> respetando polaridad <code>+/−</code></li>
+              <li>Registro de incidencias técnicas y valoración final</li>
+              <li>UEFI estricta: CSM desactivado, clave robusta y <code>VT-d/IOMMU</code></li>
+            </ul>
+          </button>
+        </div>
+
+        <div class="welcome-footer">
+          <div class="welcome-tip">
+            <span class="tip-icon">ℹ</span>
+            <span>Compatible con <strong>arrastrar y soltar</strong> o <strong>clic en componente → clic en destino</strong> (ideal para portátil, tablet o pizarra digital).</span>
+          </div>
+          <div class="welcome-actions">
+            <button type="button" id="btn-welcome-explore" class="btn-explore-cisco">
+              🔍 Explorar piezas
+            </button>
+            <button type="button" id="btn-welcome-exam" class="btn-exam-cisco">
+              📝 Modo Examen (PDF)
+            </button>
+            <button type="button" id="btn-start-sim" class="btn-primary-cisco">
+              Comenzar en Aprender →
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- APLICACIÓN PRINCIPAL (ESTILO CISCO VIRTUAL DESKTOP ACTUALIZADO) -->
+  <div id="app-shell" class="app-shell">
+    <!-- BARRA SUPERIOR -->
+    <header class="top-bar">
+      <div class="top-logo">
+        <img class="retro-pc-logo" src="assets/logo-retro-pc.svg" alt="Hardware Simulator" draggable="false" />
+        <div class="logo-wordmark">
+          <strong>Hardware</strong>
+          <span>SIMULATOR</span>
+        </div>
+      </div>
+
+      <div class="top-metallic-bar">
+        <div class="bar-title-group">
+          <span class="bar-title">Simulador de Montaje PC</span>
+          <span class="bar-divider">|</span>
+          <button type="button" id="btn-change-level" class="level-indicator-btn" title="Cambiar nivel de dificultad">
+            <span class="dot"></span>
+            <span id="current-level-label">SMR</span>
+            <span class="caret">▾</span>
+          </button>
+        </div>
+
+        <div class="bar-metrics">
+          <div id="exam-timer-chip" class="metric-chip exam-chip hidden" title="Modo Examen en curso">
+            <span class="metric-label">EXAMEN</span>
+            <strong id="exam-timer-text">00:00</strong>
+          </div>
+          <div id="exam-hints-chip" class="metric-chip hidden" title="Pistas solicitadas en el examen (penalizan el criterio)">
+            <span class="metric-label">Pistas</span>
+            <strong id="exam-hints-count">0</strong>
+          </div>
+          <div class="metric-chip" title="Progreso total del montaje">
+            <span class="metric-label">Progreso</span>
+            <div class="mini-progress-track">
+              <div id="global-progress-fill" class="mini-progress-fill" style="width: 0%"></div>
+            </div>
+            <strong id="global-progress-text">0%</strong>
+          </div>
+          <div class="metric-chip" title="Errores o incidencias técnicas">
+            <span class="metric-label">Incidencias</span>
+            <strong id="mistakes-count">0</strong>
+          </div>
+          <button type="button" id="btn-sound" class="icon-bar-btn" title="Activar / silenciar efectos de sonido" aria-pressed="true">
+            🔊
+          </button>
+          <button type="button" id="btn-reset" class="text-bar-btn" title="Reiniciar el montaje desde cero">
+            Reiniciar
+          </button>
+          <button type="button" id="btn-help" class="help-bar-btn" title="Ayuda y controles">
+            <span>Ayuda</span>
+            <span class="help-circle">?</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- CUERPO PRINCIPAL -->
+    <main class="workspace">
+      <!-- PANEL IZQUIERDO: ACORDEÓN ESTILO CISCO -->
+      <aside class="sidebar">
+        <button type="button" class="mode-header mode-learn active" data-mode="learn" id="btn-mode-learn">
+          <span>APRENDER</span>
+          <span class="mode-tag" id="tag-mode-learn">Activo</span>
+        </button>
+
+        <div id="accordion-container" class="accordion-container">
+          <!-- Generado dinámicamente por js/app.js con las 8 fases -->
+        </div>
+
+        <button type="button" class="mode-header mode-test" data-mode="test" id="btn-mode-test">
+          <span>EXAMEN</span>
+          <span class="mode-tag" id="tag-mode-test">PDF Moodle</span>
+        </button>
+
+        <button type="button" class="mode-header mode-explore" data-mode="explore" id="btn-mode-explore">
+          <span>EXPLORAR</span>
+          <span class="mode-tag" id="tag-mode-explore">12 fichas</span>
+        </button>
+      </aside>
+
+      <!-- ÁREA DERECHA: ESCENARIO + ALFOMBRILLA ANTIESTÁTICA -->
+      <section class="main-panel">
+        <!-- ESCENARIO DE MONTAJE -->
+        <div class="stage-frame">
+          <div class="stage-hud-top">
+            <div class="stage-view-badge">
+              <span class="view-dot"></span>
+              <span id="stage-view-name">Interior de la Torre ATX</span>
+            </div>
+            <div class="stage-step-hint" id="stage-step-hint">
+              Selecciona un componente de la alfombrilla antiestática
+            </div>
+            <div class="stage-actions-top">
+              <button type="button" id="btn-hint" class="hud-btn" title="Mostrar pista del siguiente paso">
+                💡 Pista
+              </button>
+              <button type="button" id="btn-skip-phase" class="hud-btn subtle" title="Completar esta fase automáticamente y pasar a la siguiente">
+                Saltar fase →
+              </button>
+            </div>
+          </div>
+
+          <div id="stage-viewport" class="stage-viewport">
+            <div id="stage-canvas" class="stage-canvas">
+              <!-- Fondo del escenario actual -->
+              <img id="stage-bg-img" class="stage-bg-img" src="assets/stages/stage_case_interior.jpg" alt="Escenario de montaje" draggable="false" />
+
+              <!-- Capa de componentes instalados (HTML/PNG posicionados en %) -->
+              <div id="installed-layer" class="stage-layer installed-layer"></div>
+
+              <!-- Capa SVG para cables dinámicos, mecanismos de socket, tornillos y efectos -->
+              <svg id="svg-layer" class="stage-layer svg-layer" viewBox="0 0 1280 720" preserveAspectRatio="none"></svg>
+
+              <!-- Capa de zonas destino interactivas (hotspots) -->
+              <div id="hotspot-layer" class="stage-layer hotspot-layer"></div>
+            </div>
+
+            <!-- Capa interactiva Fase 8: UEFI / BIOS Setup Utility (ocupa todo el visor sin recortes) -->
+            <div id="uefi-layer" class="uefi-layer hidden"></div>
+
+            <!-- Capa interactiva Modo EXPLORAR (fichas + hotspots + quiz) -->
+            <div id="explore-layer" class="explore-layer hidden"></div>
+
+            <!-- TARJETA DIDÁCTICA DE COMPONENTE (MODO APRENDER: explicación ampliada + ejemplos modernos + botón 3D) -->
+            <div id="learn-part-card" class="learn-part-card hidden" aria-live="polite">
+              <div class="lpc-header">
+                <div>
+                  <span id="lpc-category" class="lpc-category">Procesador</span>
+                  <h3 id="lpc-title">Procesador (CPU)</h3>
+                </div>
+                <button type="button" id="btn-lpc-close" class="align-close" title="Ocultar ficha">✕</button>
+              </div>
+              <p id="lpc-desc" class="lpc-desc"></p>
+              <div class="lpc-examples">
+                <span class="lpc-ex-label">Ejemplos modernos:</span>
+                <div id="lpc-examples-list" class="lpc-examples-list"></div>
+              </div>
+              <div id="lpc-3d-row" class="lpc-3d-row hidden">
+                <button type="button" id="btn-open-3d" class="btn-3d-launch">
+                  🧊 Inspeccionar y rotar en 3D (360°)
+                </button>
+              </div>
+            </div>
+
+            <!-- RULETA DE ROTACIÓN / ALINEACIÓN ESTILO CISCO -->
+            <div id="align-widget" class="align-widget hidden" aria-live="polite">
+              <div class="align-header">
+                <span id="align-part-name">CPU</span>
+                <button type="button" id="btn-align-cancel" class="align-close" title="Cancelar y devolver a la alfombrilla">✕</button>
+              </div>
+              <div class="align-stage">
+                <div class="align-reference-ring" id="align-ref-ring">
+                  <div class="align-target-marker" id="align-target-marker" title="Marca de referencia de la ranura"></div>
+                  <div class="align-preview-wrap" id="align-preview-wrap">
+                    <img id="align-preview-img" src="" alt="Vista previa del componente" draggable="false" />
+                  </div>
+                </div>
+              </div>
+              <div class="align-caption" id="align-caption">Alinea el componente antes de insertarlo</div>
+              <div class="align-controls">
+                <button type="button" id="btn-rotate-left" class="rot-btn" title="Girar a la izquierda (Flecha izquierda)">↺</button>
+                <button type="button" id="btn-align-install" class="install-btn" title="Insertar componente (Enter)">
+                  ↓ Colocar
+                </button>
+                <button type="button" id="btn-rotate-right" class="rot-btn" title="Girar a la derecha (Flecha derecha)">↻</button>
+              </div>
+              <div class="align-angle-row">
+                <span id="align-angle-label">Rotación: 0°</span>
+                <span id="align-status-pill" class="align-status-pill"></span>
+              </div>
+            </div>
+
+            <!-- BANNER DE FEEDBACK PEDAGÓGICO -->
+            <div id="feedback-toast" class="feedback-toast hidden" role="status" aria-live="polite">
+              <span class="toast-icon" id="toast-icon">✓</span>
+              <div class="toast-text" id="toast-text"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ALFOMBRILLA ANTIESTÁTICA (ANTISTATIC MAT) -->
+        <div class="mat-wrapper">
+          <div class="mat-tab-bar">
+            <div class="mat-tab" id="mat-tab-title">ALFOMBRILLA ANTIESTÁTICA</div>
+            <div class="mat-status-text" id="mat-status-text">
+              Arrastra un componente al equipo o haz clic para seleccionarlo
+            </div>
+          </div>
+
+          <div class="mat-tray-shell">
+            <button type="button" id="btn-mat-prev" class="mat-nav-btn" aria-label="Desplazar izquierda">◀</button>
+            <div id="mat-tray" class="mat-tray">
+              <!-- Tarjetas de componentes de la fase actual -->
+            </div>
+            <button type="button" id="btn-mat-next" class="mat-nav-btn" aria-label="Desplazar derecha">▶</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL ZOOM: CONEXIÓN F_PANEL (SMR y ASIR) -->
+  <div id="fpanel-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="fpanel-title">
+    <div class="dialog-card fpanel-card">
+      <div class="dialog-header">
+        <div>
+          <h2 id="fpanel-title">Cabezal del Panel Frontal (JFP1 / F_PANEL)</h2>
+          <p id="fpanel-subtitle" class="dialog-sub">Conecta los cables de la caja a los pines correspondientes según la serigrafía de la placa.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-modal="fpanel-modal">✕</button>
+      </div>
+      <div class="fpanel-body">
+        <div class="fpanel-board">
+          <div class="fpanel-silkscreen-top">
+            <span>1: PWR_LED+</span>
+            <span>3: PWR_LED−</span>
+            <span>5: PWR_SW</span>
+            <span>7: PWR_SW</span>
+            <span class="empty-pin">9: NC</span>
+          </div>
+          <div id="fpanel-pins-grid" class="fpanel-pins-grid">
+            <!-- 10 posiciones (9 pines + 1 clave vacía) generadas dinámicamente -->
+          </div>
+          <div class="fpanel-silkscreen-bottom">
+            <span>2: HDD_LED+</span>
+            <span>4: HDD_LED−</span>
+            <span>6: RST_SW</span>
+            <span>8: RST_SW</span>
+            <span class="empty-pin">10: KEY</span>
+          </div>
+        </div>
+
+        <div class="fpanel-cables-section">
+          <h3>Cables del panel frontal pendientes</h3>
+          <div id="fpanel-cable-list" class="fpanel-cable-list"></div>
+          <div id="fpanel-feedback" class="fpanel-feedback">Selecciona un conector de la lista y haz clic en su posición en el cabezal.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL INICIO DE EXAMEN (DATOS DEL ALUMNO PARA PDF MOODLE) -->
+  <div id="exam-start-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="exam-modal-title">
+    <div class="dialog-card exam-card">
+      <div class="dialog-header exam-header">
+        <div>
+          <h2 id="exam-modal-title">Modo Examen — Evaluación de Montaje y UEFI/BIOS</h2>
+          <p class="dialog-sub">Al finalizar las 8 fases se generará un informe PDF oficial listo para subir a Moodle.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-modal="exam-start-modal">✕</button>
+      </div>
+      <form id="exam-start-form" class="exam-form">
+        <div class="exam-fields-grid">
+          <label class="form-field">
+            <span>Nombre y apellidos del alumno/a *</span>
+            <input type="text" id="exam-student-name" required maxlength="80" placeholder="Ej. Laura García Martínez" autocomplete="name" />
+          </label>
+          <label class="form-field">
+            <span>Grupo / Curso</span>
+            <input type="text" id="exam-student-group" maxlength="40" placeholder="Ej. 1º SMR A" />
+          </label>
+        </div>
+
+        <div class="form-field">
+          <span>Nivel formativo y módulo oficial (Normativa Andalucía)</span>
+          <div class="exam-level-pills" id="exam-level-pills">
+            <button type="button" class="exam-lvl-btn" data-exam-level="fpb">FP Básica <small>Mód. 3029</small></button>
+            <button type="button" class="exam-lvl-btn selected" data-exam-level="smr">SMR <small>Mód. 0221 MME</small></button>
+            <button type="button" class="exam-lvl-btn" data-exam-level="asir">ASIR <small>Mód. 0371 FHW</small></button>
+          </div>
+        </div>
+
+        <div id="exam-curriculum-info" class="exam-curriculum-info"></div>
+
+        <div class="exam-rules-box">
+          <strong>Condiciones y cálculo de la nota por Criterios de Evaluación:</strong>
+          <ul>
+            <li>Sin <code>Mostrar instrucciones</code> y sin botón de <code>Saltar fase</code>; navegación secuencial estricta por las 8 fases.</li>
+            <li>Puedes solicitar <code>💡 Pista</code> si te bloqueas, pero cada pista queda registrada y resta puntos al criterio asociado.</li>
+            <li>La nota de cada <strong>Criterio de Evaluación (0–10)</strong> se calcula en función del <strong>tiempo empleado</strong>, los <strong>errores en cada componente</strong> y las <strong>pistas solicitadas</strong>, exportándose todo en un PDF para Moodle.</li>
+          </ul>
+        </div>
+
+        <div class="exam-form-footer">
+          <button type="button" class="btn-cancel-light" data-close-modal="exam-start-modal">Cancelar</button>
+          <button type="submit" class="btn-exam-start">Comenzar examen →</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL POST / BIOS AL COMPLETAR EL MONTAJE -->
+  <div id="post-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="post-title">
+    <div class="dialog-card post-card">
+      <div class="bios-screen">
+        <div class="bios-topbar" id="bios-topbar">
+          <span id="bios-topbar-title">Hardware Simulator UEFI BIOS — POST OK ✓</span>
+          <span id="bios-clock">SYSTEM READY</span>
+        </div>
+        <div class="bios-content">
+          <h2 id="post-title">¡Arranque correcto! Equipo montado y verificado</h2>
+
+          <!-- Banner exclusivo de calificación del Modo Examen -->
+          <div id="exam-result-banner" class="exam-result-banner hidden">
+            <div class="exam-result-student">
+              <div class="exam-res-label">ALUMNO/A EVALUADO · NORMATIVA ANDALUCÍA</div>
+              <strong id="exam-res-name">—</strong>
+              <span id="exam-res-meta">—</span>
+              <span id="exam-res-reg" class="exam-res-reg">—</span>
+              <code id="exam-res-code" class="exam-verify-code">HWSIM-XXXX</code>
+            </div>
+            <div class="exam-result-score">
+              <span class="score-caption">NOTA GLOBAL PONDERADA</span>
+              <strong id="exam-res-score">10,00 / 10</strong>
+              <span id="exam-res-grade" class="score-badge">SOBRESALIENTE</span>
+            </div>
+          </div>
+
+          <!-- Tabla oficial de Criterios de Evaluación (Modo Examen) -->
+          <div id="exam-criteria-box" class="bios-box exam-criteria-box hidden">
+            <h3>Desglose por Criterios de Evaluación (Normativa BOJA Andalucía)</h3>
+            <table class="ce-table">
+              <thead>
+                <tr>
+                  <th>CE</th>
+                  <th>Criterio de Evaluación</th>
+                  <th class="num">Peso</th>
+                  <th class="num">Err.</th>
+                  <th class="num">Pistas</th>
+                  <th class="num">Nota</th>
+                </tr>
+              </thead>
+              <tbody id="exam-criteria-tbody"></tbody>
+            </table>
+            <div id="exam-time-note" class="ce-time-note"></div>
+          </div>
+
+          <div class="bios-grid">
+            <div class="bios-box">
+              <h3>Hardware y UEFI detectados</h3>
+              <ul id="bios-hw-list">
+                <li><strong>CPU:</strong> Desktop Processor 8-Core @ 4.6 GHz — Temp: 34 °C</li>
+                <li id="bios-ram-line"><strong>Memoria:</strong> 32 GB DDR5 (Dual Channel A2/B2)</li>
+                <li><strong>NVMe M.2_1:</strong> SSD M.2 PCIe 4.0 1 TB — OK</li>
+                <li><strong>SATA6G_1:</strong> SSD SATA 2.5" 500 GB — OK</li>
+                <li><strong>PCIe x16:</strong> GPU Dedicada — Salida DisplayPort activa</li>
+                <li id="bios-uefi-line"><strong>UEFI/BIOS:</strong> Reloj OK · Boot USB→NVMe · Secure Boot ON · VT-x ON</li>
+              </ul>
+            </div>
+            <div class="bios-box">
+              <h3>Resumen de la práctica</h3>
+              <div class="summary-stats">
+                <div class="stat-row"><span>Modalidad</span><strong id="summary-mode">Aprender</strong></div>
+                <div class="stat-row"><span>Nivel formativo</span><strong id="summary-level">SMR</strong></div>
+                <div class="stat-row"><span>Tiempo empleado</span><strong id="summary-time">00:00</strong></div>
+                <div class="stat-row"><span>Incidencias técnicas</span><strong id="summary-mistakes">0</strong></div>
+                <div class="stat-row" id="summary-hints-row"><span>Pistas solicitadas</span><strong id="summary-hints">0</strong></div>
+                <div class="stat-row"><span>Valoración</span><strong id="summary-grade" class="grade-ok">Excelente</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="bios-footer">
+          <button type="button" id="btn-post-replay" class="btn-secondary-dark">Repetir</button>
+          <button type="button" id="btn-post-level" class="btn-secondary-dark">Cambiar nivel / modo</button>
+          <button type="button" id="btn-post-try-exam" class="btn-exam-cisco">📝 Hacer Examen con PDF</button>
+          <button type="button" id="btn-download-pdf" class="btn-pdf-download hidden">📄 Descargar informe PDF para Moodle</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VISOR 3D INTERACTIVO 360° (Placa, CPU, RAM, GPU, M.2, SSD/HDD) -->
+  <div id="viewer3d-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="viewer3d-title">
+    <div class="dialog-card viewer3d-card">
+      <div class="dialog-header viewer3d-header">
+        <div>
+          <h2 id="viewer3d-title">Inspección 3D Interactiva</h2>
+          <p id="viewer3d-subtitle" class="dialog-sub">Arrastra con el ratón o el dedo para girar 360° en todos los ángulos.</p>
+        </div>
+        <button type="button" class="dialog-close" id="btn-close-viewer3d">✕</button>
+      </div>
+      <div class="viewer3d-body">
+        <div id="viewer3d-arena" class="viewer3d-arena" title="Arrastra para rotar 360° · Rueda para zoom">
+          <div class="v3d-drag-hint">🖱 Arrastra en cualquier dirección para girar 360° · Rueda para zoom</div>
+          <div class="viewer3d-scene">
+            <div id="viewer3d-object" class="viewer3d-object"></div>
+          </div>
+          <div id="viewer3d-deg" class="v3d-deg-badge">X: -20° · Y: 25°</div>
+        </div>
+
+        <div class="viewer3d-toolbar">
+          <div class="v3d-presets">
+            <button type="button" id="v3d-preset-iso" class="v3d-btn">Isométrica</button>
+            <button type="button" id="v3d-preset-front" class="v3d-btn">Frontal</button>
+            <button type="button" id="v3d-preset-back" class="v3d-btn">Trasera / Inferior</button>
+            <button type="button" id="v3d-preset-edge" class="v3d-btn">Cantos / Conectores</button>
+          </div>
+          <div class="v3d-tools-right">
+            <button type="button" id="v3d-zoom-out" class="v3d-btn" title="Alejar">−</button>
+            <button type="button" id="v3d-zoom-in" class="v3d-btn" title="Acercar">+</button>
+            <button type="button" id="v3d-btn-spin" class="v3d-btn accent">⟳ Auto-girar</button>
+          </div>
+        </div>
+
+        <div class="viewer3d-note-bar">
+          <span class="v3d-note-tag">Ángulo actual</span>
+          <span id="viewer3d-angle-note">—</span>
+        </div>
+
+        <div id="viewer3d-examples" class="viewer3d-examples hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE AYUDA -->
+  <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="dialog-card help-card">
+      <div class="dialog-header">
+        <h2 id="help-title">Guía de uso del Simulador</h2>
+        <button type="button" class="dialog-close" data-close-modal="help-modal">✕</button>
+      </div>
+      <div class="help-body">
+        <div class="help-section">
+          <h3>¿Cómo interactuar?</h3>
+          <ul>
+            <li><strong>Arrastrar y soltar:</strong> arrastra cualquier componente activo desde la <em>Alfombrilla Antiestática</em> hasta su ubicación en el equipo.</li>
+            <li><strong>Clic a clic (táctil / pizarra):</strong> haz clic en un componente de la alfombrilla y luego clic en la zona correspondiente del escenario.</li>
+            <li><strong>Ruleta de alineación:</strong> para piezas con orientación (PSU, CPU, M.2, RAM, cables), usa los botones <code>↺</code> / <code>↻</code> (o las teclas <code>←</code> / <code>→</code>) hasta alinear las marcas y pulsa <strong>Colocar</strong> (o <code>Enter</code>).</li>
+            <li><strong>Mostrar instrucciones:</strong> marca la casilla inferior del menú izquierdo para alternar entre el resumen y los pasos detallados.</li>
+          </ul>
+        </div>
+        <div class="help-section">
+          <h3>Niveles formativos</h3>
+          <ul>
+            <li><strong>FP Básica:</strong> zonas resaltadas con nombre, aviso verde de orientación correcta y <code>F_PANEL</code> simplificado.</li>
+            <li><strong>SMR:</strong> sin etiquetas en las zonas destino, Dual Channel obligatorio (<code>A2</code> y <code>B2</code>), salida de vídeo en GPU y <code>F_PANEL</code> por pares.</li>
+            <li><strong>ASIR:</strong> sin ayudas visuales en el escenario, chapa I/O y orden de seguridad eléctrica obligatorios, y <code>F_PANEL</code> pin a pin con polaridad <code>+/−</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL INFORMATIVO PARA MODOS PRÓXIMOS (EXAMEN / EXPLORAR) -->
+  <div id="roadmap-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="roadmap-title">
+    <div class="dialog-card help-card">
+      <div class="dialog-header">
+        <h2 id="roadmap-title">Modo en preparación</h2>
+        <button type="button" class="dialog-close" data-close-modal="roadmap-modal">✕</button>
+      </div>
+      <div class="help-body" id="roadmap-body"></div>
+    </div>
+  </div>
+
+  <!-- SCRIPTS MODULARES (compatibles tanto en servidor HTTP como en file:// directo) -->
+  <script src="js/config.js?v=3"></script>
+  <script src="js/curriculum-andalucia.js?v=3"></script>
+  <script src="js/audio.js?v=3"></script>
+  <script src="js/phases.js?v=3"></script>
+  <script src="js/learn-details.js?v=3"></script>
+  <script src="js/viewer3d.js?v=3"></script>
+  <script src="js/uefi.js?v=3"></script>
+  <script src="js/explore.js?v=3"></script>
+  <script src="js/pdf-report.js?v=3"></script>
+  <script src="js/stage.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
+</body>
+</html>

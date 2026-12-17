@@ -1,0 +1,1597 @@
+/* Controlador principal del Simulador de Montaje PC (UI estilo Cisco + Lógica de 7 Fases) */
+(function (global) {
+  const PCSim = (global.PCSim = global.PCSim || {});
+
+  const state = {
+    mode: 'learn',        // 'learn' | 'exam'
+    levelId: 'smr',
+    currentPhaseIndex: 0,
+    maxReachedPhaseIndex: 0,
+    currentView: 'case_interior',
+    completedSteps: new Set(),
+    installedRamSlots: [],
+    selectedPartId: null,
+    inspectedPartId: null,
+    justInstalledStepId: null,
+    justInstalledTimer: null,
+    showInstructions: false,
+    hintStepId: null,
+    psuSwitchOn: false,
+    mistakes: 0,
+    hintsUsed: 0,
+    startTime: null,
+    pendingAlign: null,   // { step, extra, angle }
+    fpanelState: null,    // Estado del modal zoom F_PANEL
+    uefi: null,           // Estado interactivo de la Fase 8 (UEFI/BIOS)
+    explore: null,        // Estado interactivo del Modo EXPLORAR
+    exam: {
+      studentName: '',
+      studentGroup: '',
+      modalLevel: 'smr',
+      mistakesLog: [],
+      hintsLog: [],
+      phaseMistakes: {},
+      timerId: null,
+      elapsedSec: 0,
+      lastReport: null
+    },
+    toastTimer: null
+  };
+
+  /* ============== UTILIDADES ============== */
+  function getLevel() {
+    return PCSim.LEVELS[state.levelId];
+  }
+
+  function getCurrentPhase() {
+    return PCSim.PHASES[state.currentPhaseIndex];
+  }
+
+  function getAllStepsCount() {
+    return PCSim.PHASES.reduce((acc, p) => acc + p.steps.length, 0);
+  }
+
+  function isStepUnlocked(step) {
+    return (step.requires || []).every((reqId) => state.completedSteps.has(reqId));
+  }
+
+  function isPhaseComplete(phase) {
+    return phase.steps.every((s) => state.completedSteps.has(s.id));
+  }
+
+  function computeActiveView() {
+    const phase = getCurrentPhase();
+    if (phase.id === 'external') {
+      return state.completedSteps.has('panel_screws') ? 'case_rear' : 'case_interior';
+    }
+    return phase.view;
+  }
+
+  function showToast(type, message, duration = 4200) {
+    const toast = document.getElementById('feedback-toast');
+    const icon = document.getElementById('toast-icon');
+    const text = document.getElementById('toast-text');
+
+    toast.className = `feedback-toast ${type}`;
+    icon.textContent = type === 'success' ? '✓' : type === 'error' ? '⚠' : 'ℹ';
+    text.textContent = message;
+
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => {
+      toast.classList.add('hidden');
+    }, duration);
+  }
+
+  function formatDuration(totalSec) {
+    const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const secs = String(totalSec % 60).padStart(2, '0');
+    return `${mins}:${secs}`;
+  }
+
+  function getElapsedSeconds() {
+    if (!state.startTime) return 0;
+    return Math.max(0, Math.round((Date.now() - state.startTime) / 1000));
+  }
+
+  function startExamTimer() {
+    stopExamTimer();
+    const timerEl = document.getElementById('exam-timer-text');
+    timerEl.textContent = '00:00';
+    state.exam.timerId = setInterval(() => {
+      state.exam.elapsedSec = getElapsedSeconds();
+      timerEl.textContent = formatDuration(state.exam.elapsedSec);
+    }, 1000);
+  }
+
+  function stopExamTimer() {
+    if (state.exam.timerId) {
+      clearInterval(state.exam.timerId);
+      state.exam.timerId = null;
+    }
+  }
+
+  function logExamMistake(msg, stepId = null) {
+    if (state.mode !== 'exam') return;
+    const phase = getCurrentPhase();
+    const resolvedStepId = stepId || state.selectedPartId || null;
+    const stepObj = resolvedStepId ? findStepById(resolvedStepId) : null;
+    state.exam.phaseMistakes[phase.id] = (state.exam.phaseMistakes[phase.id] || 0) + 1;
+    state.exam.mistakesLog.push({
+      time: formatDuration(getElapsedSeconds()),
+      phaseNum: phase.number,
+      phaseId: phase.id,
+      stepId: resolvedStepId,
+      componentLabel: stepObj ? stepObj.shortLabel : phase.title,
+      message: msg
+    });
+  }
+
+  function logExamHint(stepId, label) {
+    if (state.mode !== 'exam') return;
+    const phase = getCurrentPhase();
+    state.exam.hintsLog.push({
+      time: formatDuration(getElapsedSeconds()),
+      phaseNum: phase.number,
+      phaseId: phase.id,
+      stepId: stepId || null,
+      componentLabel: label || phase.title
+    });
+  }
+
+  function recordMistake(msg, stepId = null) {
+    state.mistakes += 1;
+    logExamMistake(msg, stepId);
+    document.getElementById('mistakes-count').textContent = String(state.mistakes);
+    PCSim.Audio.error();
+    showToast('error', msg, 5400);
+  }
+
+  function updateGlobalMetrics() {
+    const isExam = state.mode === 'exam';
+    const isExplore = state.mode === 'explore';
+
+    let pct = 0;
+    if (isExplore && state.explore) {
+      pct = Math.round((state.explore.visitedIds.size / PCSim.Explore.ITEMS.length) * 100);
+    } else {
+      const total = getAllStepsCount();
+      pct = Math.round((state.completedSteps.size / total) * 100);
+    }
+
+    document.getElementById('global-progress-fill').style.width = `${pct}%`;
+    document.getElementById('global-progress-text').textContent = isExplore && state.explore
+      ? `${state.explore.visitedIds.size}/${PCSim.Explore.ITEMS.length}`
+      : `${pct}%`;
+    document.getElementById('mistakes-count').textContent = String(state.mistakes);
+
+    const lvlBtn = document.getElementById('btn-change-level');
+    lvlBtn.dataset.level = state.levelId;
+    document.getElementById('current-level-label').textContent = getLevel().shortName;
+
+    const shell = document.getElementById('app-shell');
+    shell.classList.toggle('exam-mode', isExam);
+    shell.classList.toggle('explore-mode', isExplore);
+
+    document.getElementById('exam-timer-chip').classList.toggle('hidden', !isExam);
+    const hintsChip = document.getElementById('exam-hints-chip');
+    if (hintsChip) {
+      hintsChip.classList.toggle('hidden', !isExam);
+      document.getElementById('exam-hints-count').textContent = String(state.hintsUsed);
+    }
+
+    // En Modo Examen el botón Pista SÍ está disponible (registrando penalización en el criterio correspondiente)
+    const hintBtn = document.getElementById('btn-hint');
+    hintBtn.classList.toggle('hidden', isExplore);
+    hintBtn.textContent = isExam ? '💡 Pista (−pts)' : '💡 Pista';
+    hintBtn.title = isExam
+      ? 'Solicitar pista (penaliza la nota del criterio de evaluación asociado)'
+      : 'Mostrar pista del siguiente paso';
+    document.getElementById('btn-skip-phase').classList.toggle('hidden', isExam || isExplore);
+
+    document.getElementById('tag-mode-learn').textContent = state.mode === 'learn' ? 'Activo' : 'Montar';
+    document.getElementById('tag-mode-test').textContent = isExam ? 'En curso' : 'PDF Moodle';
+    document.getElementById('tag-mode-explore').textContent = isExplore ? 'Activo' : `${PCSim.Explore.ITEMS.length} fichas`;
+    document.getElementById('mat-tab-title').textContent = isExplore ? 'CATÁLOGO DE COMPONENTES' : 'ALFOMBRILLA ANTIESTÁTICA';
+  }
+
+  /* ============== RENDERIZADO DEL ACORDEÓN ESTILO CISCO ============== */
+  function renderSidebar() {
+    const container = document.getElementById('accordion-container');
+    container.innerHTML = '';
+
+    if (state.mode === 'explore') {
+      const list = document.createElement('div');
+      list.className = 'explore-sidebar-list';
+      PCSim.Explore.ITEMS.forEach((item) => {
+        const isActive = state.explore.selectedItemId === item.id;
+        const isVisited = state.explore.visitedIds.has(item.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `exp-nav-btn${isActive ? ' active' : ''}${isVisited ? ' visited' : ''}`;
+        btn.innerHTML = `
+          <span>${item.shortTitle}</span>
+          <span class="exp-nav-cat">${isVisited ? '✓ ' : ''}${item.category}</span>
+        `;
+        btn.addEventListener('click', () => selectExploreItem(item.id));
+        list.appendChild(btn);
+      });
+      container.appendChild(list);
+      return;
+    }
+
+    PCSim.PHASES.forEach((phase, idx) => {
+      const active = idx === state.currentPhaseIndex;
+      const completed = isPhaseComplete(phase);
+      const doneInPhase = phase.steps.filter((s) => state.completedSteps.has(s.id)).length;
+      const isLockedExamPhase = state.mode === 'exam' && idx > state.maxReachedPhaseIndex;
+
+      const item = document.createElement('div');
+      item.className = `acc-item${active ? ' active' : ''}${completed ? ' completed' : ''}${isLockedExamPhase ? ' locked-phase' : ''}`;
+
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'acc-trigger';
+      trigger.innerHTML = `
+        <span>${phase.title}</span>
+        <span class="acc-badge">${completed ? '✓' : isLockedExamPhase ? '🔒' : `${doneInPhase}/${phase.steps.length}`}</span>
+      `;
+      trigger.addEventListener('click', () => {
+        if (isLockedExamPhase) {
+          showToast('info', 'En Modo Examen debes completar las fases en orden secuencial.');
+          return;
+        }
+        switchPhase(idx);
+      });
+      item.appendChild(trigger);
+
+      if (active) {
+        const body = document.createElement('div');
+        body.className = 'acc-body';
+
+        const scroll = document.createElement('div');
+        scroll.className = 'acc-scroll';
+
+        const showInst = state.mode !== 'exam' && state.showInstructions;
+
+        if (!showInst) {
+          const p = document.createElement('p');
+          p.textContent = state.mode === 'exam'
+            ? `Evaluación de ${phase.title.toLowerCase()} · Normativa Andalucía (${PCSim.Curriculum.get(state.levelId).moduleShort}).`
+            : phase.summary;
+          scroll.appendChild(p);
+
+          const ul = document.createElement('ul');
+          ul.className = 'acc-checklist';
+          phase.steps.forEach((step) => {
+            const li = document.createElement('li');
+            const isDone = state.completedSteps.has(step.id);
+            const isCurr = state.selectedPartId === step.id;
+            li.className = isDone ? 'done' : isCurr ? 'current' : '';
+            li.innerHTML = `<span class="step-icon">${isDone ? '✓' : isCurr ? '▶' : '○'}</span><span>${step.label}</span>`;
+            ul.appendChild(li);
+          });
+          scroll.appendChild(ul);
+        } else {
+          const titleP = document.createElement('p');
+          titleP.innerHTML = `<strong>Instrucciones paso a paso:</strong>`;
+          scroll.appendChild(titleP);
+
+          const ol = document.createElement('ol');
+          ol.style.paddingLeft = '18px';
+          ol.style.margin = '0';
+          ol.style.display = 'flex';
+          ol.style.flexDirection = 'column';
+          ol.style.gap = '6px';
+          phase.instructions.forEach((line) => {
+            const li = document.createElement('li');
+            li.textContent = line;
+            ol.appendChild(li);
+          });
+          scroll.appendChild(ol);
+        }
+
+        body.appendChild(scroll);
+
+        if (state.mode !== 'exam') {
+          const toggleLbl = document.createElement('label');
+          toggleLbl.className = 'acc-footer-toggle';
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = state.showInstructions;
+          chk.addEventListener('change', () => {
+            state.showInstructions = chk.checked;
+            renderSidebar();
+          });
+          toggleLbl.appendChild(chk);
+          toggleLbl.appendChild(document.createTextNode('Mostrar instrucciones'));
+          body.appendChild(toggleLbl);
+        }
+        item.appendChild(body);
+      }
+
+      container.appendChild(item);
+    });
+  }
+
+  /* ============== RENDERIZADO DE LA ALFOMBRILLA ANTIESTÁTICA ============== */
+  function renderMat() {
+    const tray = document.getElementById('mat-tray');
+    tray.innerHTML = '';
+
+    if (state.mode === 'explore') {
+      PCSim.Explore.ITEMS.forEach((item) => {
+        const selected = state.explore.selectedItemId === item.id;
+        const visited = state.explore.visitedIds.has(item.id);
+        const card = document.createElement('div');
+        card.className = `part-card${selected ? ' selected' : ''}`;
+        card.style.cursor = 'pointer';
+        card.title = `Explorar ${item.title}`;
+
+        const thumbHtml = item.thumb
+          ? `<img src="${item.thumb}" alt="${item.shortTitle}" />`
+          : item.svgThumb || '';
+        const badgeHtml = visited
+          ? `<span class="part-card-badge" style="background:#16a34a;color:#fff">✓</span>`
+          : '';
+
+        card.innerHTML = `
+          ${badgeHtml}
+          <div class="part-card-thumb">${thumbHtml}</div>
+          <div class="part-card-label">${item.shortTitle}</div>
+        `;
+        card.addEventListener('click', () => selectExploreItem(item.id));
+        tray.appendChild(card);
+      });
+      updateStageHintBar();
+      return;
+    }
+
+    const phase = getCurrentPhase();
+
+    phase.steps.forEach((step) => {
+      const installed = state.completedSteps.has(step.id);
+      const unlocked = !installed && isStepUnlocked(step);
+      const selected = state.selectedPartId === step.id;
+
+      const card = document.createElement('div');
+      card.className = `part-card${installed ? ' installed' : ''}${!installed && !unlocked ? ' locked' : ''}${selected ? ' selected' : ''}`;
+      card.draggable = unlocked && !phase.isUefiPhase;
+      card.dataset.partId = step.id;
+
+      if (!installed && !unlocked) {
+        const missingNames = step.requires
+          .filter((r) => !state.completedSteps.has(r))
+          .map((r) => findStepById(r)?.shortLabel || r);
+        card.title = `Completa primero: ${missingNames.join(', ')}`;
+      } else if (installed) {
+        card.title = `${step.label} (Completado)`;
+      } else if (phase.isUefiPhase) {
+        card.title = `Abrir ${step.label} en UEFI`;
+      } else {
+        card.title = `Arrastra o haz clic en ${step.label}`;
+      }
+
+      const thumbHtml = step.img
+        ? `<img src="${step.img}" alt="${step.shortLabel}" />`
+        : step.svgIcon || '';
+
+      const badgeHtml = installed
+        ? `<span class="part-card-badge">✓</span>`
+        : !unlocked
+        ? `<span class="part-card-badge">🔒</span>`
+        : '';
+
+      const detail = PCSim.LEARN_DETAILS && PCSim.LEARN_DETAILS[step.id];
+      const badge3dHtml = state.mode === 'learn' && detail && detail.viewer3d
+        ? `<span class="part-card-3d-pill" title="Disponible vista 3D 360°">3D</span>`
+        : '';
+
+      card.innerHTML = `
+        ${badge3dHtml}
+        ${badgeHtml}
+        <div class="part-card-thumb">${thumbHtml}</div>
+        <div class="part-card-label">${step.shortLabel}</div>
+      `;
+
+      if (phase.isUefiPhase) {
+        card.style.cursor = 'pointer';
+        card.addEventListener('click', () => {
+          if (step.uefiTab) {
+            state.uefi.activeTab = step.uefiTab;
+            PCSim.Audio.rotate();
+            renderAll();
+          } else if (step.uefiAction === 'save') {
+            handleUefiSaveAndExit();
+          }
+        });
+      } else if (unlocked) {
+        card.addEventListener('click', () => selectPart(step.id));
+        card.addEventListener('dragstart', (e) => {
+          selectPart(step.id, true);
+          e.dataTransfer.setData('text/plain', step.id);
+          e.dataTransfer.effectAllowed = 'move';
+        });
+      } else if (installed && state.mode === 'learn') {
+        card.style.cursor = 'pointer';
+        card.addEventListener('click', () => {
+          state.inspectedPartId = step.id;
+          renderLearnPartCard();
+        });
+      } else if (!installed) {
+        card.addEventListener('click', () => {
+          if (state.mode === 'learn') {
+            state.inspectedPartId = step.id;
+            renderLearnPartCard();
+          }
+          const reqName = step.requires
+            .filter((r) => !state.completedSteps.has(r))
+            .map((r) => findStepById(r)?.label || r)
+            .join(', ');
+          showToast('info', `Antes de usar "${step.shortLabel}" debes completar: ${reqName}.`);
+        });
+      }
+
+      tray.appendChild(card);
+    });
+
+    updateStageHintBar();
+  }
+
+  function updateStageHintBar() {
+    const hintEl = document.getElementById('stage-step-hint');
+    const matText = document.getElementById('mat-status-text');
+
+    if (state.mode === 'explore') {
+      const item = PCSim.Explore.ITEMS.find((i) => i.id === state.explore.selectedItemId);
+      hintEl.textContent = `Explorando: ${item ? item.title : 'Componentes'} (${state.explore.visitedIds.size}/${PCSim.Explore.ITEMS.length} revisados)`;
+      matText.textContent = 'Haz clic en cualquier componente para estudiar sus partes y hacer su mini-test';
+      return;
+    }
+
+    const phase = getCurrentPhase();
+    const totalPhases = PCSim.PHASES.length;
+
+    if (phase.isUefiPhase) {
+      const doneCount = ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization']
+        .filter((id) => state.completedSteps.has(id)).length;
+      hintEl.textContent = doneCount === 4
+        ? 'UEFI lista · Pulsa F10 para guardar cambios y arrancar'
+        : `Fase 8/${totalPhases} · Configura los 4 apartados UEFI (${doneCount}/4)`;
+      matText.textContent = 'Accesos rápidos a las pestañas UEFI (o pulsa F10 al terminar)';
+      return;
+    }
+
+    if (isPhaseComplete(phase)) {
+      if (phase.id === 'external') {
+        hintEl.textContent = state.psuSwitchOn
+          ? 'Fuente en I · Pulsa "Encender PC" para entrar en UEFI'
+          : 'Activa el interruptor PSU (0 → I) y enciende el PC';
+      } else {
+        hintEl.textContent = '¡Fase completada! Avanzando a la siguiente fase...';
+      }
+      matText.textContent = 'Todos los componentes de esta fase han sido instalados';
+      return;
+    }
+
+    if (state.selectedPartId) {
+      const step = phase.steps.find((s) => s.id === state.selectedPartId);
+      if (step) {
+        hintEl.textContent = `Seleccionado: ${step.label} — Haz clic en su destino`;
+        matText.textContent = `Pieza activa: ${step.label} (o arrastra directamente al escenario)`;
+        return;
+      }
+    }
+
+    hintEl.textContent = `Fase ${phase.number}/${totalPhases} · Elige un componente de la alfombrilla`;
+    matText.textContent = 'Arrastra un componente al equipo o haz clic para seleccionarlo';
+  }
+
+  function findStepById(id) {
+    for (const p of PCSim.PHASES) {
+      const found = p.steps.find((s) => s.id === id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function renderLearnPartCard() {
+    const card = document.getElementById('learn-part-card');
+    if (!card) return;
+    if (state.mode !== 'learn' || state.currentView === 'uefi_setup' || !state.inspectedPartId) {
+      card.classList.add('hidden');
+      return;
+    }
+    const step = findStepById(state.inspectedPartId);
+    const detail = PCSim.LEARN_DETAILS && PCSim.LEARN_DETAILS[state.inspectedPartId];
+    if (!step || !detail) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    document.getElementById('lpc-category').textContent = detail.category;
+    document.getElementById('lpc-title').textContent = step.label;
+    document.getElementById('lpc-desc').textContent = detail.description;
+
+    const exList = document.getElementById('lpc-examples-list');
+    exList.innerHTML = (detail.examples || [])
+      .map((ex) => `<span class="lpc-ex-chip">${ex}</span>`)
+      .join('');
+
+    const row3d = document.getElementById('lpc-3d-row');
+    const has3d = !!(detail.viewer3d && PCSim.Viewer3D && PCSim.Viewer3D.hasModel(detail.viewer3d));
+    row3d.classList.toggle('hidden', !has3d);
+    if (has3d) {
+      document.getElementById('btn-open-3d').dataset.modelId = detail.viewer3d;
+    }
+
+    card.classList.remove('hidden');
+  }
+
+  function selectPart(partId, fromDrag = false) {
+    closeAlignWidget();
+    const deselecting = state.selectedPartId === partId && !fromDrag;
+    state.selectedPartId = deselecting ? null : partId;
+    if (state.mode === 'learn') {
+      state.inspectedPartId = deselecting ? null : partId;
+    }
+    renderAll();
+  }
+
+  /* ============== INTERACCIÓN CON EL ESCENARIO ============== */
+  function handleTargetInteract(partId, info) {
+    const phase = getCurrentPhase();
+    const step = phase.steps.find((s) => s.id === partId);
+    if (!step || state.completedSteps.has(step.id)) return;
+    if (!isStepUnlocked(step)) return;
+
+    const level = getLevel();
+
+    // 1. Validación trampa HDMI de placa base en Fase 7
+    if (info.isTrap && step.id === 'ext_display') {
+      if (level.requireGpuVideo) {
+        recordMistake('¡Error típico de montaje! Este equipo tiene tarjeta gráfica dedicada (GPU). Conecta el cable DisplayPort a las salidas inferiores de la GPU, no al HDMI integrado de la placa base.', 'ext_display');
+        return;
+      } else {
+        showToast('info', 'Consejo: al tener tarjeta gráfica dedicada, el monitor debe conectarse a la GPU (ranuras inferiores), no a la placa base. ¡Inténtalo abajo!', 5200);
+        return;
+      }
+    }
+
+    // 2. Validación de ranura RAM (Fase 2)
+    if (step.ramSlotStep) {
+      if (!info.ramSlot) {
+        recordMistake(`La ${step.shortLabel} debe insertarse en una de las 4 ranuras DIMM DDR5 verticales.`, step.id);
+        return;
+      }
+      const chosenSlot = PCSim.RAM_SLOTS.find((s) => s.id === info.ramSlot);
+      if (level.requireDualChannel && !chosenSlot.dualRecommended) {
+        recordMistake(`En nivel ${level.shortName} es obligatorio activar Dual Channel: instala los 2 módulos en las ranuras grises A2 y B2 (has intentado ${chosenSlot.id}).`, step.id);
+        return;
+      }
+      // Si requiere orientación, abrir ruleta
+      if (step.align) {
+        openAlignWidget(step, { ramSlot: chosenSlot.id });
+      } else {
+        completeStep(step, { ramSlot: chosenSlot.id });
+      }
+      return;
+    }
+
+    // 3. Validar que haya hecho clic en el destino correcto del componente
+    if (info.targetStepId !== step.id) {
+      recordMistake(`Ubicación incorrecta para "${step.shortLabel}". Revisa los conectores o consulta "Mostrar instrucciones".`, step.id);
+      return;
+    }
+
+    // 4. Validación especial Fase 3: Chapa I/O Shield antes de instalar la placa base
+    if (step.id === 'mobo_install' && !state.completedSteps.has('io_shield')) {
+      if (level.requireIoShieldFirst) {
+        recordMistake('¡Clásico fallo de taller! Debes encajar primero la Chapa Trasera (I/O Shield) en el chasis antes de colocar la placa base, o no podrás ponerla después.', 'io_shield');
+        return;
+      } else {
+        showToast('info', 'Recomendación: coloca primero la Chapa I/O trasera antes de la placa base.', 4200);
+      }
+    }
+
+    // 5. Validación especial Fase 7 (ASIR): Cable de corriente AC al final
+    if (step.id === 'ext_power' && level.requirePowerOrder) {
+      const othersDone = ['ext_display', 'ext_usb', 'ext_ethernet'].every((id) => state.completedSteps.has(id));
+      if (!othersDone) {
+        recordMistake('Norma de seguridad eléctrica (ASIR): conecta primero todos los periféricos externos (Monitor, USB y Ethernet) y deja el cable de alimentación AC para el último paso.', 'ext_power');
+        return;
+      }
+    }
+
+    // 6. Caso especial Fase 6: Modal zoom F_PANEL en SMR y ASIR
+    if (step.fpanelStep && level.fpanelMode !== 'block') {
+      openFPanelModal(step);
+      return;
+    }
+
+    // 7. Si requiere ruleta de alineación/rotación estilo Cisco
+    if (step.align) {
+      openAlignWidget(step, info);
+      return;
+    }
+
+    completeStep(step, info);
+  }
+
+  /* ============== RULETA DE ROTACIÓN ESTILO CISCO ============== */
+  function openAlignWidget(step, extra) {
+    state.pendingAlign = {
+      step,
+      extra,
+      angle: step.align.initialAngle
+    };
+
+    const widget = document.getElementById('align-widget');
+    document.getElementById('align-part-name').textContent = step.label;
+    document.getElementById('align-preview-img').src = step.img;
+    document.getElementById('align-target-marker').textContent = step.align.markerText;
+    document.getElementById('align-caption').textContent = step.align.caption;
+
+    widget.classList.remove('hidden');
+    updateAlignVisual();
+  }
+
+  function closeAlignWidget() {
+    state.pendingAlign = null;
+    document.getElementById('align-widget').classList.add('hidden');
+  }
+
+  function rotateAlign(deltaDir) {
+    if (!state.pendingAlign) return;
+    const stepDeg = state.pendingAlign.step.align.stepDeg || 90;
+    state.pendingAlign.angle = (state.pendingAlign.angle + deltaDir * stepDeg + 360) % 360;
+    PCSim.Audio.rotate();
+    updateAlignVisual();
+  }
+
+  function updateAlignVisual() {
+    if (!state.pendingAlign) return;
+    const { step, angle } = state.pendingAlign;
+    const isCorrect = angle === step.align.correctAngle;
+    const showCue = state.mode !== 'exam' && getLevel().showAlignCue;
+
+    const wrap = document.getElementById('align-preview-wrap');
+    const ring = document.getElementById('align-ref-ring');
+    const angleLbl = document.getElementById('align-angle-label');
+    const pill = document.getElementById('align-status-pill');
+
+    wrap.style.transform = `rotate(${angle}deg)`;
+    angleLbl.textContent = `Rotación: ${angle}°`;
+
+    if (showCue && isCorrect) {
+      ring.classList.add('aligned-ok');
+      pill.textContent = '✓ Alineado';
+      pill.className = 'align-status-pill ok';
+    } else {
+      ring.classList.remove('aligned-ok');
+      pill.textContent = showCue ? 'Gira para alinear' : 'Comprueba las marcas';
+      pill.className = 'align-status-pill';
+    }
+  }
+
+  function confirmAlignInstall() {
+    if (!state.pendingAlign) return;
+    const { step, extra, angle } = state.pendingAlign;
+    if (angle !== step.align.correctAngle) {
+      recordMistake(`Orientación incorrecta (${angle}°). ${step.align.caption} Nunca fuerces un componente si las muescas o marcas no coinciden.`, step.id);
+      return;
+    }
+    closeAlignWidget();
+    completeStep(step, extra);
+  }
+
+  /* ============== COMPLETAR UN PASO ============== */
+  function completeStep(step, extra = {}) {
+    state.completedSteps.add(step.id);
+    if (extra.ramSlot) {
+      state.installedRamSlots.push(extra.ramSlot);
+    }
+    state.selectedPartId = null;
+    state.inspectedPartId = null;
+    state.hintStepId = null;
+    state.justInstalledStepId = step.id;
+    clearTimeout(state.justInstalledTimer);
+    state.justInstalledTimer = setTimeout(() => {
+      state.justInstalledStepId = null;
+    }, 1750);
+
+    if (step.sound === 'screw') {
+      PCSim.Audio.screw();
+    } else if (step.id === 'cpu_chip') {
+      PCSim.Audio.snap();
+      setTimeout(() => PCSim.Audio.snap(), 1100); // Clic adicional al cerrar la palanca del socket
+    } else {
+      PCSim.Audio.snap();
+    }
+
+    let msg = step.successMsg;
+    if (step.ramSlotStep && !getLevel().requireDualChannel && state.installedRamSlots.length === 2) {
+      const isDual = state.installedRamSlots.includes('A2') && state.installedRamSlots.includes('B2');
+      if (!isDual) {
+        msg = 'Módulos instalados (Single Channel). Consejo técnico: para activar Dual Channel se recomienda usar las ranuras grises A2 y B2.';
+      } else {
+        msg = '¡Excelente! Ambos módulos DDR5 instalados en A2 y B2 activando Dual Channel.';
+      }
+    }
+
+    showToast('success', msg, 4200);
+
+    // Actualizar vista (por ejemplo, al poner tornillos del panel lateral cambia a vista trasera)
+    state.currentView = computeActiveView();
+    renderAll();
+
+    // Si la fase actual (1..6) se ha completado, avanzar automáticamente tras una pausa breve
+    // (damos un pelín más de margen tras tornillos para disfrutar la animación completa)
+    const phase = getCurrentPhase();
+    if (isPhaseComplete(phase) && phase.id !== 'external' && state.currentPhaseIndex < PCSim.PHASES.length - 1) {
+      PCSim.Audio.phaseComplete();
+      const finishedIdx = state.currentPhaseIndex;
+      const delayMs = step.sound === 'screw' ? 1550 : 1200;
+      setTimeout(() => {
+        if (state.currentPhaseIndex === finishedIdx) {
+          switchPhase(finishedIdx + 1);
+          showToast('info', `Fase ${finishedIdx + 1} completada. Comenzando: ${PCSim.PHASES[finishedIdx + 1].title}`, 3800);
+        }
+      }, delayMs);
+    }
+  }
+
+  /* ============== MODAL ZOOM F_PANEL (SMR y ASIR) ============== */
+  function openFPanelModal(step) {
+    const mode = getLevel().fpanelMode; // 'pairs' (SMR) o 'pins' (ASIR)
+    const modal = document.getElementById('fpanel-modal');
+    const sub = document.getElementById('fpanel-subtitle');
+
+    if (mode === 'pairs') {
+      sub.textContent = 'Nivel SMR: selecciona cada conector doble y ubícalo en su par de pines correspondiente según la serigrafía.';
+      state.fpanelState = {
+        step,
+        mode,
+        selectedCable: 'PWR_LED',
+        connected: new Set(),
+        cables: [
+          { id: 'PWR_LED', label: 'PWR_LED (+/−)', targetSlot: 'top-left' },
+          { id: 'PWR_SW', label: 'PWR_SW (Botón Power)', targetSlot: 'top-right' },
+          { id: 'HDD_LED', label: 'HDD_LED (+/−)', targetSlot: 'bot-left' },
+          { id: 'RST_SW', label: 'RST_SW (Reset)', targetSlot: 'bot-right' }
+        ]
+      };
+    } else {
+      sub.textContent = 'Nivel ASIR: conecta pin a pin respetando estrictamente la polaridad (+ / −) de los LEDs y los pares de los pulsadores.';
+      state.fpanelState = {
+        step,
+        mode,
+        selectedCable: 'PWR_LED+',
+        connected: new Set(),
+        cables: [
+          { id: 'PWR_LED+', label: 'PWR_LED +', acceptPins: [1] },
+          { id: 'PWR_LED-', label: 'PWR_LED −', acceptPins: [3] },
+          { id: 'PWR_SW', label: 'PWR_SW (2p)', acceptPins: [5, 7], isPair: true },
+          { id: 'HDD_LED+', label: 'HDD_LED +', acceptPins: [2] },
+          { id: 'HDD_LED-', label: 'HDD_LED −', acceptPins: [4] },
+          { id: 'RST_SW', label: 'RST_SW (2p)', acceptPins: [6, 8], isPair: true }
+        ]
+      };
+    }
+
+    renderFPanelModal();
+    modal.classList.add('active');
+  }
+
+  function renderFPanelModal() {
+    const fp = state.fpanelState;
+    if (!fp) return;
+    const grid = document.getElementById('fpanel-pins-grid');
+    const list = document.getElementById('fpanel-cable-list');
+    grid.innerHTML = '';
+    list.innerHTML = '';
+
+    if (fp.mode === 'pairs') {
+      const cells = [
+        { slot: 'top-left', label: 'Pines 1–3', span: true },
+        { slot: 'top-right', label: 'Pines 5–7', span: true },
+        { slot: 'nc', label: 'Pin 9', empty: true },
+        { slot: 'bot-left', label: 'Pines 2–4', span: true },
+        { slot: 'bot-right', label: 'Pines 6–8', span: true },
+        { slot: 'key', label: 'Sin pin', empty: true }
+      ];
+      cells.forEach((c) => {
+        const div = document.createElement('div');
+        const matchedCable = fp.cables.find((cb) => cb.targetSlot === c.slot && fp.connected.has(cb.id));
+        div.className = `fpin-cell${c.span ? ' pair-span' : ''}${c.empty ? ' key-empty' : ''}${matchedCable ? ' connected' : ''}`;
+        if (matchedCable) {
+          div.textContent = `${matchedCable.id} ✓`;
+        } else if (c.empty) {
+          div.textContent = c.label;
+        } else {
+          div.innerHTML = `<div style="display:flex;gap:18px"><span class="gold-pin"></span><span class="gold-pin"></span></div>`;
+          div.addEventListener('click', () => handleFPanelClickPair(c.slot));
+        }
+        grid.appendChild(div);
+      });
+    } else {
+      // 10 posiciones (Fila 1: 1,3,5,7,9 | Fila 2: 2,4,6,8,10-KEY)
+      const pinOrder = [1, 3, 5, 7, 9, 2, 4, 6, 8, 10];
+      pinOrder.forEach((pinNum) => {
+        const div = document.createElement('div');
+        const isEmpty = pinNum === 9 || pinNum === 10;
+        const matched = fp.cables.find((cb) => fp.connected.has(cb.id) && cb.acceptPins.includes(pinNum));
+        div.className = `fpin-cell${isEmpty ? ' key-empty' : ''}${matched ? ' connected' : ''}`;
+        if (matched) {
+          div.textContent = matched.id;
+        } else if (isEmpty) {
+          div.textContent = pinNum === 10 ? 'KEY' : 'NC';
+        } else {
+          div.innerHTML = `<span class="gold-pin"></span>`;
+          div.addEventListener('click', () => handleFPanelClickPin(pinNum));
+        }
+        grid.appendChild(div);
+      });
+    }
+
+    fp.cables.forEach((cb) => {
+      const done = fp.connected.has(cb.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `fcable-btn${fp.selectedCable === cb.id ? ' selected' : ''}${done ? ' done' : ''}`;
+      btn.textContent = done ? `${cb.label} ✓` : cb.label;
+      if (!done) {
+        btn.addEventListener('click', () => {
+          fp.selectedCable = cb.id;
+          renderFPanelModal();
+        });
+      }
+      list.appendChild(btn);
+    });
+  }
+
+  function setFPanelFeedback(cls, text) {
+    const fb = document.getElementById('fpanel-feedback');
+    fb.className = `fpanel-feedback ${cls}`;
+    fb.textContent = text;
+  }
+
+  function advanceFPanelSelection() {
+    const fp = state.fpanelState;
+    const next = fp.cables.find((cb) => !fp.connected.has(cb.id));
+    if (!next) {
+      setTimeout(() => {
+        document.getElementById('fpanel-modal').classList.remove('active');
+        const step = fp.step;
+        state.fpanelState = null;
+        completeStep(step);
+      }, 450);
+    } else {
+      fp.selectedCable = next.id;
+    }
+    renderFPanelModal();
+  }
+
+  function handleFPanelClickPair(slot) {
+    const fp = state.fpanelState;
+    const cable = fp.cables.find((c) => c.id === fp.selectedCable);
+    if (!cable) return;
+    if (cable.targetSlot === slot) {
+      fp.connected.add(cable.id);
+      PCSim.Audio.snap();
+      setFPanelFeedback('ok', `✓ ${cable.label} conectado correctamente.`);
+      advanceFPanelSelection();
+    } else {
+      state.mistakes += 1;
+      logExamMistake(`F_PANEL: posición incorrecta para ${cable.label}.`, 'cable_fpanel');
+      document.getElementById('mistakes-count').textContent = String(state.mistakes);
+      PCSim.Audio.error();
+      setFPanelFeedback('err', `Posición incorrecta para ${cable.label}. Consulta la serigrafía superior e inferior del cabezal JFP1.`);
+    }
+  }
+
+  function handleFPanelClickPin(pinNum) {
+    const fp = state.fpanelState;
+    const cable = fp.cables.find((c) => c.id === fp.selectedCable);
+    if (!cable) return;
+    if (cable.acceptPins.includes(pinNum)) {
+      fp.connected.add(cable.id);
+      PCSim.Audio.snap();
+      setFPanelFeedback('ok', `✓ ${cable.label} conectado en su posición exacta.`);
+      advanceFPanelSelection();
+    } else {
+      state.mistakes += 1;
+      logExamMistake(`F_PANEL (ASIR): pin ${pinNum} incorrecto para ${cable.label}.`, 'cable_fpanel');
+      document.getElementById('mistakes-count').textContent = String(state.mistakes);
+      PCSim.Audio.error();
+      const extraHint = cable.id.includes('LED')
+        ? ' Recuerda que los LEDs son diodos y requieren polaridad correcta (+ y −).'
+        : '';
+      setFPanelFeedback('err', `Pin ${pinNum} incorrecto para ${cable.label}.${extraHint}`);
+    }
+  }
+
+  /* ============== FASE 7: ENCENDIDO → FASE 8 UEFI / BIOS ============== */
+  function handleTogglePsuSwitch() {
+    state.psuSwitchOn = !state.psuSwitchOn;
+    PCSim.Audio.snap();
+    if (state.psuSwitchOn) {
+      showToast('success', 'Interruptor de la fuente en posición I (encendido). Ya puedes pulsar "Encender PC".');
+    } else {
+      showToast('info', 'Interruptor de la fuente en posición 0 (apagado).');
+    }
+    renderAll();
+  }
+
+  function handlePowerOnPc() {
+    if (!state.psuSwitchOn) {
+      recordMistake('¡El equipo no arranca! Comprueba el interruptor trasero I/O de la fuente de alimentación (está en posición 0).', 'power_on');
+      return;
+    }
+
+    PCSim.Audio.postBeep();
+    showToast('success', 'POST OK ✓ — Entrando en la utilidad de configuración UEFI / BIOS (Fase 8)...', 3800);
+    const uefiIdx = PCSim.PHASES.findIndex((p) => p.id === 'uefi');
+    setTimeout(() => {
+      switchPhase(uefiIdx);
+    }, 650);
+  }
+
+  function syncUefiSteps(toastMsg) {
+    const res = PCSim.UEFI.evaluateCriteria(state.uefi, state.levelId);
+    const map = [
+      ['uefi_datetime', res.datetimeOk],
+      ['uefi_boot', res.bootOk],
+      ['uefi_security', res.securityOk],
+      ['uefi_virtualization', res.virtOk]
+    ];
+    let newlyDone = null;
+    map.forEach(([id, ok]) => {
+      if (ok) {
+        if (!state.completedSteps.has(id)) newlyDone = id;
+        state.completedSteps.add(id);
+      } else {
+        state.completedSteps.delete(id);
+        state.completedSteps.delete('uefi_save');
+      }
+    });
+
+    if (toastMsg) {
+      showToast('success', toastMsg, 3600);
+    } else if (newlyDone) {
+      const labels = {
+        uefi_datetime: 'Fecha y hora sincronizadas correctamente.',
+        uefi_boot: 'Secuencia de arranque configurada correctamente.',
+        uefi_security: 'Parámetros de seguridad UEFI completados.',
+        uefi_virtualization: 'Virtualización por hardware habilitada correctamente.'
+      };
+      showToast('success', labels[newlyDone] || 'Ajuste UEFI completado.', 3400);
+    }
+    state.hintStepId = null;
+    renderAll();
+  }
+
+  function handleUefiSaveAndExit() {
+    const cfg = getLevel().uefi;
+    const res = PCSim.UEFI.evaluateCriteria(state.uefi, state.levelId);
+    const missing = [];
+
+    if (!res.datetimeOk) {
+      missing.push('Main: sincronizar Fecha y Hora actuales');
+    }
+    if (!res.bootOk) {
+      const bootParts = ['1º UEFI USB'];
+      if (cfg.requireBootSecondNvme) bootParts.push('2º NVMe M.2');
+      if (cfg.requireCsmDisabled && !res.details.csmOk) bootParts.push('desactivar CSM/Legacy');
+      missing.push(`Boot: ${bootParts.join(', ')}`);
+    }
+    if (!res.securityOk) {
+      const secParts = [];
+      if (!res.details.secureBootOk) secParts.push('activar Secure Boot');
+      if (cfg.requireTpm && !res.details.tpmOk) secParts.push('activar TPM 2.0');
+      if (cfg.requireAdminPass && !res.details.passOk) secParts.push('definir Administrator Password');
+      missing.push(`Security: ${secParts.join(', ')}`);
+    }
+    if (!res.virtOk) {
+      const virtParts = [];
+      if (!res.details.virtCpuOk) virtParts.push('activar Intel VT-x / AMD-V');
+      if (cfg.requireIommu && !res.details.iommuOk) virtParts.push('activar VT-d / IOMMU');
+      missing.push(`Advanced: ${virtParts.join(', ')}`);
+    }
+
+    if (missing.length > 0) {
+      const firstStepMissing = !res.datetimeOk ? 'uefi_datetime'
+        : !res.bootOk ? 'uefi_boot'
+        : !res.securityOk ? 'uefi_security'
+        : !res.virtOk ? 'uefi_virtualization'
+        : 'uefi_save';
+      recordMistake(`Configuración UEFI incompleta. Falta → ${missing.join(' | ')}`, firstStepMissing);
+      return;
+    }
+
+    state.completedSteps.add('uefi_save');
+    PCSim.Audio.phaseComplete();
+    renderAll();
+    showPostSummaryModal();
+  }
+
+  function computeExamGrade(score) {
+    if (score >= 9.0) return 'Sobresaliente';
+    if (score >= 7.0) return 'Notable';
+    if (score >= 6.0) return 'Bien';
+    if (score >= 5.0) return 'Suficiente';
+    return 'Insuficiente';
+  }
+
+  function buildExamReport(elapsedSec) {
+    const evalData = PCSim.Curriculum.evaluate(
+      state.levelId,
+      elapsedSec,
+      state.exam.mistakesLog,
+      state.exam.hintsLog
+    );
+    const curr = evalData.curriculum;
+    const score = evalData.finalScore;
+    const gradeLabel = computeExamGrade(score);
+    const now = new Date();
+    const completedAtDisplay = now.toLocaleString('es-ES', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit'
+    });
+    const isDual = state.installedRamSlots.includes('A2') && state.installedRamSlots.includes('B2');
+    const bootSummary = `${state.uefi.bootOrder[0]?.tag || 'USB'} -> ${state.uefi.bootOrder[1]?.tag || 'NVMe'}${!state.uefi.csmEnabled ? ' (UEFI puro)' : ''}`;
+    const secSummary = [
+      state.uefi.secureBoot ? 'Secure Boot ON' : 'Secure Boot OFF',
+      state.uefi.tpmEnabled ? 'TPM 2.0 ON' : '',
+      state.uefi.adminPassSet ? 'Clave Admin OK' : ''
+    ].filter(Boolean).join(', ');
+    const virtSummary = state.uefi.virtIommu ? 'VT-x/AMD-V + VT-d/IOMMU ON' : 'VT-x/AMD-V ON';
+
+    const report = {
+      studentName: state.exam.studentName || 'Alumno/a',
+      studentGroup: state.exam.studentGroup || '',
+      levelId: state.levelId,
+      levelName: curr.levelName,
+      moduleCode: curr.moduleCode,
+      moduleName: curr.moduleName,
+      moduleShort: curr.moduleShort,
+      regulation: curr.regulation,
+      scoring: curr.scoring,
+      timePenalty: evalData.timePenalty,
+      overtimeSec: evalData.overtimeSec,
+      criteriaResults: evalData.criteriaResults,
+      score,
+      gradeLabel,
+      mistakes: state.mistakes,
+      hintsUsed: state.hintsUsed,
+      durationText: formatDuration(elapsedSec),
+      completedAtIso: now.toISOString(),
+      completedAtDisplay,
+      phasesSummary: PCSim.PHASES.map((p) => ({
+        id: p.id,
+        title: p.title,
+        mistakes: state.exam.phaseMistakes[p.id] || 0
+      })),
+      techChecks: {
+        ram: isDual ? '32 GB DDR5 (Dual Channel A2/B2 - Óptimo)' : `32 GB DDR5 (Single Channel ${state.installedRamSlots.join('/') || 'Auto'})`,
+        uefiClock: `${state.uefi.dateValue} ${state.uefi.timeValue} (Sincronizado)`,
+        uefiBoot: bootSummary,
+        uefiSecurity: secSummary,
+        uefiVirt: virtSummary
+      },
+      mistakesLog: state.exam.mistakesLog.slice(),
+      hintsLog: state.exam.hintsLog.slice()
+    };
+
+    report.verificationCode = PCSim.PdfReport.computeVerificationCode(report);
+    return report;
+  }
+
+  function showPostSummaryModal() {
+    stopExamTimer();
+    const elapsedSec = Math.max(1, getElapsedSeconds());
+    const durationText = formatDuration(elapsedSec);
+
+    const isDual = state.installedRamSlots.includes('A2') && state.installedRamSlots.includes('B2');
+    document.getElementById('bios-ram-line').innerHTML = isDual
+      ? '<strong>Memoria:</strong> 32 GB DDR5-6000 (Dual Channel A2/B2) — Óptimo'
+      : `<strong>Memoria:</strong> 32 GB DDR5 (Single Channel ${state.installedRamSlots.join('/') || 'Auto'}) — Mejorable`;
+
+    const bootSummary = `${state.uefi.bootOrder[0]?.tag || 'USB'} → ${state.uefi.bootOrder[1]?.tag || 'NVMe'}`;
+    const virtSummary = state.uefi.virtIommu ? 'VT-x/AMD-V + IOMMU ON' : 'VT-x/AMD-V ON';
+    const secSummary = state.uefi.adminPassSet ? 'Secure Boot + Clave Admin' : 'Secure Boot ON';
+    const uefiLine = document.getElementById('bios-uefi-line');
+    if (uefiLine) {
+      uefiLine.innerHTML = `<strong>UEFI/BIOS:</strong> ${state.uefi.dateValue} ${state.uefi.timeValue} · Boot ${bootSummary} · ${secSummary} · ${virtSummary}`;
+    }
+
+    const isExam = state.mode === 'exam';
+    document.getElementById('summary-mode').textContent = isExam ? 'Modo Examen (Criterios Andalucía)' : 'Aprender (Guiado)';
+    document.getElementById('summary-level').textContent = getLevel().name;
+    document.getElementById('summary-time').textContent = durationText;
+    document.getElementById('summary-mistakes').textContent = String(state.mistakes);
+    document.getElementById('summary-hints').textContent = String(state.hintsUsed);
+    document.getElementById('summary-hints-row').classList.remove('hidden');
+
+    const banner = document.getElementById('exam-result-banner');
+    const criteriaBox = document.getElementById('exam-criteria-box');
+    const pdfBtn = document.getElementById('btn-download-pdf');
+    const tryExamBtn = document.getElementById('btn-post-try-exam');
+    const topbarTitle = document.getElementById('bios-topbar-title');
+    const postTitle = document.getElementById('post-title');
+    const gradeEl = document.getElementById('summary-grade');
+
+    if (isExam) {
+      const report = buildExamReport(elapsedSec);
+      state.exam.lastReport = report;
+      const passed = report.score >= 5.0;
+
+      topbarTitle.textContent = `HARDWARE SIMULATOR — MÓD. ${report.moduleCode} · INFORME MOODLE (ANDALUCÍA)`;
+      postTitle.textContent = passed
+        ? '¡Examen completado! Evaluación por Criterios de Evaluación lista'
+        : 'Examen finalizado — Descarga tu informe PDF para revisión';
+
+      document.getElementById('exam-res-name').textContent = report.studentName;
+      document.getElementById('exam-res-meta').textContent =
+        `${report.studentGroup ? report.studentGroup + ' · ' : ''}Módulo ${report.moduleCode}: ${report.moduleName}`;
+      document.getElementById('exam-res-reg').textContent = `${report.regulation} · ${report.completedAtDisplay}`;
+      document.getElementById('exam-res-code').textContent = report.verificationCode;
+
+      const scoreEl = document.getElementById('exam-res-score');
+      scoreEl.textContent = `${report.score.toFixed(2).replace('.', ',')} / 10`;
+      scoreEl.classList.toggle('fail', !passed);
+
+      const badgeEl = document.getElementById('exam-res-grade');
+      badgeEl.textContent = report.gradeLabel.toUpperCase();
+      badgeEl.classList.toggle('fail', !passed);
+
+      const tbody = document.getElementById('exam-criteria-tbody');
+      tbody.innerHTML = report.criteriaResults
+        .map((c) => {
+          const ok = c.score >= 5.0;
+          return `<tr>
+            <td><strong>${c.code}</strong></td>
+            <td>${c.title}</td>
+            <td class="num">${c.weight}%</td>
+            <td class="num">${c.errors}</td>
+            <td class="num">${c.hints}</td>
+            <td class="num"><strong class="${ok ? 'ce-ok' : 'ce-fail'}">${c.score.toFixed(2).replace('.', ',')}</strong></td>
+          </tr>`;
+        })
+        .join('');
+
+      const timeNoteEl = document.getElementById('exam-time-note');
+      const targetMin = Math.round(report.scoring.targetSeconds / 60);
+      timeNoteEl.textContent = report.timePenalty > 0
+        ? `Tiempo: ${report.durationText} (supera objetivo de ${targetMin} min → ajuste −${report.timePenalty.toFixed(2).replace('.', ',')} pts por criterio). Errores: −${report.scoring.errorPenalty.toFixed(2).replace('.', ',')} · Pistas: −${report.scoring.hintPenalty.toFixed(2).replace('.', ',')}.`
+        : `Tiempo: ${report.durationText} (dentro del objetivo de ${targetMin} min → sin penalización de tiempo). Errores: −${report.scoring.errorPenalty.toFixed(2).replace('.', ',')} · Pistas: −${report.scoring.hintPenalty.toFixed(2).replace('.', ',')}.`;
+
+      gradeEl.textContent = `${report.score.toFixed(2).replace('.', ',')} / 10 (${report.gradeLabel})`;
+      banner.classList.remove('hidden');
+      criteriaBox.classList.remove('hidden');
+      pdfBtn.classList.remove('hidden');
+      tryExamBtn.classList.add('hidden');
+    } else {
+      state.exam.lastReport = null;
+      topbarTitle.textContent = 'Hardware Simulator UEFI BIOS — POST OK ✓';
+      postTitle.textContent = '¡Arranque correcto! Equipo montado y verificado';
+
+      if (state.mistakes === 0 && state.hintsUsed === 0) {
+        gradeEl.textContent = 'Sobresaliente (Montaje y UEFI impecables)';
+      } else if (state.mistakes <= 3) {
+        gradeEl.textContent = 'Notable (Buen dominio técnico)';
+      } else {
+        gradeEl.textContent = 'Apto (Conviene repasar errores)';
+      }
+      banner.classList.add('hidden');
+      criteriaBox.classList.add('hidden');
+      pdfBtn.classList.add('hidden');
+      tryExamBtn.classList.remove('hidden');
+    }
+
+    document.getElementById('post-modal').classList.add('active');
+  }
+
+  /* ============== NAVEGACIÓN DE FASES, PISTA Y SALTAR FASE ============== */
+  function switchPhase(idx) {
+    closeAlignWidget();
+    state.currentPhaseIndex = idx;
+    if (idx > state.maxReachedPhaseIndex) {
+      state.maxReachedPhaseIndex = idx;
+    }
+    state.selectedPartId = null;
+    state.inspectedPartId = null;
+    state.hintStepId = null;
+    state.currentView = computeActiveView();
+    renderAll();
+  }
+
+  function updateExamModalCurriculumPreview(levelId) {
+    const infoEl = document.getElementById('exam-curriculum-info');
+    if (!infoEl || !PCSim.Curriculum) return;
+    const curr = PCSim.Curriculum.get(levelId);
+    const sc = curr.scoring;
+    const targetMin = Math.round(sc.targetSeconds / 60);
+    infoEl.innerHTML = `
+      <strong>Módulo ${curr.moduleCode} — ${curr.moduleName}</strong>
+      <div class="exam-curr-reg">${curr.regulation}</div>
+      <div class="exam-curr-formula">
+        Evaluación por <strong>${curr.criteria.length} criterios de evaluación</strong> ·
+        Tiempo objetivo: <strong>${targetMin} min</strong> ·
+        Error: <strong>−${sc.errorPenalty.toFixed(2).replace('.', ',')}</strong> ·
+        Pista: <strong>−${sc.hintPenalty.toFixed(2).replace('.', ',')}</strong>
+      </div>
+    `;
+  }
+
+  function openExamStartModal() {
+    state.exam.modalLevel = state.levelId;
+    document.querySelectorAll('#exam-level-pills .exam-lvl-btn').forEach((b) => {
+      b.classList.toggle('selected', b.dataset.examLevel === state.exam.modalLevel);
+    });
+    updateExamModalCurriculumPreview(state.exam.modalLevel);
+    document.getElementById('exam-start-modal').classList.add('active');
+    setTimeout(() => document.getElementById('exam-student-name').focus(), 60);
+  }
+
+  function startExamSession(studentName, studentGroup, levelId) {
+    state.mode = 'exam';
+    state.levelId = levelId;
+    state.exam.studentName = studentName.trim();
+    state.exam.studentGroup = studentGroup.trim();
+    state.exam.mistakesLog = [];
+    state.exam.hintsLog = [];
+    state.exam.phaseMistakes = {};
+    state.exam.elapsedSec = 0;
+    state.exam.lastReport = null;
+    state.showInstructions = false;
+
+    document.getElementById('exam-start-modal').classList.remove('active');
+    document.getElementById('difficulty-modal').classList.remove('active');
+    resetSimulation(false, true);
+    startExamTimer();
+    showToast('info', `Examen iniciado (${getLevel().shortName}) para ${state.exam.studentName}. ¡Mucha suerte!`, 4600);
+  }
+
+  function skipCurrentPhase() {
+    const phase = getCurrentPhase();
+    if (phase.isUefiPhase) {
+      PCSim.UEFI.applyAutoComplete(state.uefi, state.levelId);
+      phase.steps.forEach((s) => state.completedSteps.add(s.id));
+      PCSim.Audio.phaseComplete();
+      renderAll();
+      showPostSummaryModal();
+      return;
+    }
+
+    phase.steps.forEach((step) => {
+      state.completedSteps.add(step.id);
+      if (step.ramSlotStep) {
+        if (!state.installedRamSlots.includes('A2')) state.installedRamSlots.push('A2');
+        else if (!state.installedRamSlots.includes('B2')) state.installedRamSlots.push('B2');
+      }
+    });
+    state.selectedPartId = null;
+    state.hintStepId = null;
+    closeAlignWidget();
+    PCSim.Audio.phaseComplete();
+
+    if (phase.id === 'external') {
+      state.currentView = computeActiveView();
+      renderAll();
+      showToast('info', 'Cables externos listos. Activa el interruptor PSU (0 → I) y pulsa Encender PC para entrar en UEFI.');
+    } else if (state.currentPhaseIndex < PCSim.PHASES.length - 1) {
+      switchPhase(state.currentPhaseIndex + 1);
+      showToast('info', `Fase "${phase.title}" completada automáticamente.`);
+    }
+  }
+
+  function triggerHint() {
+    const phase = getCurrentPhase();
+    const nextStep = phase.steps.find((s) => !state.completedSteps.has(s.id) && isStepUnlocked(s));
+
+    if (phase.isUefiPhase) {
+      state.hintsUsed += 1;
+      if (!nextStep || nextStep.id === 'uefi_save') {
+        logExamHint('uefi_save', 'Guardar F10');
+        state.hintStepId = 'uefi_save';
+        renderAll();
+        showToast('info', '💡 Pista: todos los parámetros UEFI están listos. Pulsa "F10 · Guardar cambios y salir".', 5000);
+        return;
+      }
+      logExamHint(nextStep.id, nextStep.shortLabel);
+      state.hintStepId = nextStep.id;
+      if (nextStep.uefiTab) state.uefi.activeTab = nextStep.uefiTab;
+      renderAll();
+      const cfg = getLevel().uefi;
+      const hintsMap = {
+        uefi_datetime: '💡 Pista (Main): introduce la fecha y hora actuales de hoy y pulsa "Aplicar fecha y hora".',
+        uefi_boot: cfg.requireCsmDisabled
+          ? '💡 Pista (Boot): pon 1º UEFI USB, 2º NVMe M.2 y cambia CSM/Legacy a Disabled.'
+          : cfg.requireBootSecondNvme
+          ? '💡 Pista (Boot): usa ▲/▼ para colocar 1º UEFI USB y 2º NVMe M.2.'
+          : '💡 Pista (Boot): usa ▲ para subir UEFI USB a la 1ª posición.',
+        uefi_security: cfg.requireAdminPass
+          ? `💡 Pista (Security): activa Secure Boot${cfg.requireTpm ? ' y TPM 2.0' : ''}, y guarda una Contraseña de Administrador.`
+          : '💡 Pista (Security): cambia Secure Boot a Enabled.',
+        uefi_virtualization: cfg.requireIommu
+          ? '💡 Pista (Advanced): activa tanto Intel VT-x/AMD-V como VT-d/IOMMU.'
+          : '💡 Pista (Advanced): cambia Intel VT-x / AMD-V (SVM Mode) a Enabled.'
+      };
+      showToast('info', hintsMap[nextStep.id] || 'Revisa los ajustes de la pestaña activa.', 5600);
+      return;
+    }
+
+    if (!nextStep) {
+      if (phase.id === 'external' && isPhaseComplete(phase)) {
+        state.hintsUsed += 1;
+        logExamHint('power_on', 'Encendido PSU/POST');
+        renderAll();
+        showToast('info', state.psuSwitchOn ? 'Pista: pulsa el botón verde "Encender PC (Entrar en UEFI)".' : 'Pista: haz clic primero en el botón azul "Activar interruptor PSU (0 → I)".');
+      }
+      return;
+    }
+
+    state.hintsUsed += 1;
+    logExamHint(nextStep.id, nextStep.shortLabel);
+    state.selectedPartId = nextStep.id;
+    state.hintStepId = nextStep.id;
+    renderAll();
+
+    const targetDesc = nextStep.ramSlotStep
+      ? 'en una ranura gris DDR5 (A2 o B2 para Dual Channel)'
+      : `en "${nextStep.target.label}"`;
+    showToast('info', `💡 Pista: selecciona "${nextStep.label}" y colócalo ${targetDesc}.`, 5000);
+  }
+
+  function resetSimulation(openDifficultyModal = false, keepMode = false) {
+    closeAlignWidget();
+    stopExamTimer();
+    if (!keepMode && openDifficultyModal) {
+      state.mode = 'learn';
+    }
+    state.currentPhaseIndex = 0;
+    state.maxReachedPhaseIndex = 0;
+    state.currentView = 'case_interior';
+    state.completedSteps.clear();
+    state.installedRamSlots = [];
+    state.selectedPartId = null;
+    state.hintStepId = null;
+    state.psuSwitchOn = false;
+    state.mistakes = 0;
+    state.hintsUsed = 0;
+    state.startTime = Date.now();
+    state.uefi = PCSim.UEFI.createInitialState(state.levelId);
+    state.exam.mistakesLog = [];
+    state.exam.hintsLog = [];
+    state.exam.phaseMistakes = {};
+    state.exam.lastReport = null;
+    document.getElementById('post-modal').classList.remove('active');
+    document.getElementById('fpanel-modal').classList.remove('active');
+
+    if (state.mode === 'exam' && !openDifficultyModal) {
+      startExamTimer();
+    }
+
+    if (openDifficultyModal) {
+      document.getElementById('difficulty-modal').classList.add('active');
+    }
+    renderAll();
+  }
+
+  function openExploreMode() {
+    closeAlignWidget();
+    stopExamTimer();
+    state.mode = 'explore';
+    if (!state.explore) state.explore = PCSim.Explore.createInitialState();
+    document.getElementById('difficulty-modal').classList.remove('active');
+    document.getElementById('exam-start-modal').classList.remove('active');
+    document.getElementById('post-modal').classList.remove('active');
+    renderAll();
+    showToast('info', 'Modo Explorar activo: haz clic en los puntos numerados y responde las preguntas rápidas.', 4200);
+  }
+
+  function selectExploreItem(itemId) {
+    const item = PCSim.Explore.ITEMS.find((i) => i.id === itemId);
+    if (!item) return;
+    state.explore.selectedItemId = item.id;
+    state.explore.selectedHotspotNum = item.hotspots[0] ? item.hotspots[0].num : 1;
+    state.explore.visitedIds.add(item.id);
+    state.explore.rotationDeg = 0;
+    state.explore.zoomed = false;
+    PCSim.Audio.rotate();
+    renderAll();
+  }
+
+  function renderAll() {
+    updateGlobalMetrics();
+    renderSidebar();
+    renderMat();
+    renderLearnPartCard();
+    PCSim.Stage.render(state, {
+      onTargetInteract: handleTargetInteract,
+      onTogglePsuSwitch: handleTogglePsuSwitch,
+      onPowerOnPc: handlePowerOnPc,
+      onUefiChanged: () => renderAll(),
+      onUefiStepSync: (msg) => syncUefiSteps(msg),
+      onUefiError: (msg, stepId) => recordMistake(msg, stepId),
+      onUefiSaveAndExit: () => handleUefiSaveAndExit(),
+      onExploreChanged: () => renderAll()
+    });
+  }
+
+  /* ============== INICIALIZACIÓN Y EVENTOS ============== */
+  function initEvents() {
+    // Selector de dificultad inicial
+    const levelCards = document.querySelectorAll('#level-selector .level-card');
+    levelCards.forEach((card) => {
+      card.addEventListener('click', () => {
+        levelCards.forEach((c) => c.classList.remove('selected'));
+        card.classList.add('selected');
+        state.levelId = card.dataset.level;
+      });
+    });
+
+    document.getElementById('btn-start-sim').addEventListener('click', () => {
+      state.mode = 'learn';
+      stopExamTimer();
+      document.getElementById('difficulty-modal').classList.remove('active');
+      if (!state.startTime) state.startTime = Date.now();
+      state.uefi = PCSim.UEFI.createInitialState(state.levelId);
+      ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization', 'uefi_save'].forEach((id) => state.completedSteps.delete(id));
+      renderAll();
+      showToast('info', `Modo Aprender (${getLevel().name}) activado. Empieza por la Fase 1: Fuente de Alimentación.`);
+    });
+
+    document.getElementById('btn-welcome-explore').addEventListener('click', () => {
+      openExploreMode();
+    });
+
+    document.getElementById('btn-welcome-exam').addEventListener('click', () => {
+      document.getElementById('difficulty-modal').classList.remove('active');
+      openExamStartModal();
+    });
+
+    // Botones de la barra superior
+    document.getElementById('btn-change-level').addEventListener('click', () => {
+      if (state.mode === 'exam') {
+        openExamStartModal();
+        return;
+      }
+      levelCards.forEach((c) => c.classList.toggle('selected', c.dataset.level === state.levelId));
+      document.getElementById('difficulty-modal').classList.add('active');
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', (e) => {
+      const next = !PCSim.Audio.isEnabled();
+      PCSim.Audio.setEnabled(next);
+      e.currentTarget.textContent = next ? '🔊' : '🔇';
+      e.currentTarget.setAttribute('aria-pressed', String(next));
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      resetSimulation(false);
+      showToast('info', 'Montaje reiniciado desde la Fase 1.');
+    });
+
+    document.getElementById('btn-help').addEventListener('click', () => {
+      document.getElementById('help-modal').classList.add('active');
+    });
+
+    // Botones HUD del escenario
+    document.getElementById('btn-hint').addEventListener('click', triggerHint);
+    document.getElementById('btn-skip-phase').addEventListener('click', skipCurrentPhase);
+
+    // Controles de la ruleta de alineación
+    document.getElementById('btn-rotate-left').addEventListener('click', () => rotateAlign(-1));
+    document.getElementById('btn-rotate-right').addEventListener('click', () => rotateAlign(1));
+    document.getElementById('btn-align-install').addEventListener('click', confirmAlignInstall);
+    document.getElementById('btn-align-cancel').addEventListener('click', closeAlignWidget);
+
+    // Tarjeta didáctica del Modo Aprender y Visor 3D
+    document.getElementById('btn-lpc-close').addEventListener('click', () => {
+      state.inspectedPartId = null;
+      renderLearnPartCard();
+    });
+
+    document.getElementById('btn-open-3d').addEventListener('click', (e) => {
+      const modelId = e.currentTarget.dataset.modelId;
+      const detail = PCSim.LEARN_DETAILS && PCSim.LEARN_DETAILS[state.inspectedPartId];
+      if (modelId && PCSim.Viewer3D) {
+        PCSim.Viewer3D.open(modelId, detail);
+      }
+    });
+
+    document.getElementById('btn-close-viewer3d').addEventListener('click', () => {
+      if (PCSim.Viewer3D) PCSim.Viewer3D.close();
+    });
+
+    // Atajos de teclado para la ruleta, Visor 3D y tecla F10 en UEFI
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('viewer3d-modal').classList.contains('active')) {
+        if (PCSim.Viewer3D) PCSim.Viewer3D.close();
+        return;
+      }
+      if (state.currentView === 'uefi_setup' && e.key === 'F10') {
+        e.preventDefault();
+        handleUefiSaveAndExit();
+        return;
+      }
+      if (!state.pendingAlign) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); rotateAlign(-1); }
+      else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'r') { e.preventDefault(); rotateAlign(1); }
+      else if (e.key === 'Enter') { e.preventDefault(); confirmAlignInstall(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeAlignWidget(); }
+    });
+
+    // Navegación del carrusel de la alfombrilla
+    const tray = document.getElementById('mat-tray');
+    document.getElementById('btn-mat-prev').addEventListener('click', () => tray.scrollBy({ left: -240, behavior: 'smooth' }));
+    document.getElementById('btn-mat-next').addEventListener('click', () => tray.scrollBy({ left: 240, behavior: 'smooth' }));
+
+    // Modos del panel izquierdo: APRENDER / EXAMEN / EXPLORAR
+    document.getElementById('btn-mode-learn').addEventListener('click', () => {
+      if (state.mode === 'learn') return;
+      state.mode = 'learn';
+      resetSimulation(false, true);
+      showToast('info', 'Has vuelto al Modo Aprender (con pistas e instrucciones).');
+    });
+
+    document.getElementById('btn-mode-test').addEventListener('click', () => {
+      openExamStartModal();
+    });
+
+    // Selector de nivel dentro del modal de examen
+    const examLvlBtns = document.querySelectorAll('#exam-level-pills .exam-lvl-btn');
+    examLvlBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        examLvlBtns.forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        state.exam.modalLevel = btn.dataset.examLevel;
+        updateExamModalCurriculumPreview(state.exam.modalLevel);
+      });
+    });
+
+    document.getElementById('exam-start-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('exam-student-name').value.trim();
+      const group = document.getElementById('exam-student-group').value.trim();
+      if (!name) return;
+      startExamSession(name, group, state.exam.modalLevel);
+    });
+
+    document.getElementById('btn-mode-explore').addEventListener('click', () => {
+      openExploreMode();
+    });
+
+    // Cierre de modales genéricos
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.closeModal;
+        document.getElementById(id).classList.remove('active');
+      });
+    });
+
+    // Botones del modal POST final
+    document.getElementById('btn-post-replay').addEventListener('click', () => {
+      resetSimulation(false, true);
+      showToast('info', state.mode === 'exam' ? 'Examen reiniciado desde la Fase 1.' : 'Montaje reiniciado desde la Fase 1.');
+    });
+    document.getElementById('btn-post-level').addEventListener('click', () => resetSimulation(true, false));
+    document.getElementById('btn-post-try-exam').addEventListener('click', () => {
+      document.getElementById('post-modal').classList.remove('active');
+      openExamStartModal();
+    });
+    document.getElementById('btn-download-pdf').addEventListener('click', () => {
+      if (!state.exam.lastReport) return;
+      const filename = PCSim.PdfReport.download(state.exam.lastReport);
+      showToast('success', `Informe PDF descargado: ${filename} (listo para subir a Moodle).`, 5200);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    state.uefi = PCSim.UEFI.createInitialState(state.levelId);
+    state.explore = PCSim.Explore.createInitialState();
+    initEvents();
+    renderAll();
+  });
+})(window);
