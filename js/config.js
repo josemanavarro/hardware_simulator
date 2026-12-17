@@ -1,7 +1,32 @@
-/* Configuración global de niveles formativos (FP Básica, SMR, ASIR) */
+/**
+ * ============================================================================
+ * js/config.js — Configuración global de niveles formativos y vistas
+ * ============================================================================
+ * Define dos diccionarios estáticos en el namespace global `window.PCSim`:
+ *  - `PCSim.LEVELS`: reglas pedagógicas, restricciones de montaje, requisitos
+ *    UEFI y exigencias de instalación SO-Linux para cada nivel (`fpb`, `smr`, `asir`).
+ *  - `PCSim.VIEWS`: catálogo de fondos/escenarios que `js/stage.js` y `js/app.js`
+ *    usan para alternar entre interior de la torre, placa cenital, panel trasero,
+ *    pantalla UEFI y asistente de instalación SO-Linux.
+ *
+ * Orden de carga: primer script del proyecto (sin dependencias previas).
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
+  /**
+   * Configuración por nivel formativo.
+   * Cada propiedad controla el comportamiento dinámico de `app.js`, `stage.js` y `uefi.js`:
+   *  - `guideMode`: 'full' (etiquetas visibles), 'subtle' (solo borde) o 'hidden' (sin ayuda visual).
+   *  - `showAlignCue`: muestra indicador verde en la ruleta cuando el ángulo coincide con `correctAngle`.
+   *  - `requireDualChannel`: bloquea ranuras A1/B1 y exige A2 y B2 en la Fase 2.
+   *  - `requireGpuVideo`: penaliza conectar el monitor al HDMI integrado de la placa base (Fase 7).
+   *  - `requireIoShieldFirst`: exige instalar `io_shield` antes que `mobo_install` (Fase 3).
+   *  - `fpanelMode`: 'block' (1 clic), 'pairs' (modal por pares) o 'pins' (modal pin a pin con polaridad +/-).
+   *  - `requirePowerOrder`: exige enchufar `ext_power` al final del resto de cables externos (Fase 7).
+   *  - `uefi`: umbrales y requisitos de validación para la Fase 8 (`js/uefi.js`).
+   */
   PCSim.LEVELS = {
     fpb: {
       id: 'fpb',
@@ -27,6 +52,23 @@
         requireStrongPass: false,
         requireIommu: false,
         clockToleranceMin: 30
+      },
+      os: {
+        showGuides: true,
+        allowGuidedPartition: true,
+        requireNvmeTarget: true,
+        requireSeparateHome: false,
+        minEfiMb: 300,
+        minRootGb: 30,
+        minSwapGb: 2,
+        minHomeGb: 0,
+        requireStaticIp: false,
+        requireSshServer: false,
+        requireAdminTools: false,
+        requireThirdPartyUpdates: true,
+        minUserPassLen: 4,
+        requireStrongUserPass: false,
+        forbidAutoLogin: false
       }
     },
     smr: {
@@ -53,6 +95,23 @@
         requireStrongPass: false,
         requireIommu: false,
         clockToleranceMin: 15
+      },
+      os: {
+        showGuides: false,
+        allowGuidedPartition: false,
+        requireNvmeTarget: true,
+        requireSeparateHome: false,
+        minEfiMb: 300,
+        minRootGb: 30,
+        minSwapGb: 2,
+        minHomeGb: 0,
+        requireStaticIp: false,
+        requireSshServer: false,
+        requireAdminTools: false,
+        requireThirdPartyUpdates: true,
+        minUserPassLen: 6,
+        requireStrongUserPass: false,
+        forbidAutoLogin: false
       }
     },
     asir: {
@@ -79,10 +138,33 @@
         requireStrongPass: true,
         requireIommu: true,
         clockToleranceMin: 5
+      },
+      os: {
+        showGuides: false,
+        allowGuidedPartition: false,
+        requireNvmeTarget: true,
+        requireSeparateHome: true,
+        minEfiMb: 512,
+        minRootGb: 40,
+        minSwapGb: 4,
+        minHomeGb: 20,
+        requireStaticIp: true,
+        requireSshServer: true,
+        requireAdminTools: true,
+        requireThirdPartyUpdates: true,
+        minUserPassLen: 8,
+        requireStrongUserPass: true,
+        forbidAutoLogin: true
       }
     }
   };
 
+  /**
+   * Catálogo de vistas del escenario principal.
+   * Las coordenadas en % de `phases.js` y `stage.js` están calibradas sobre estas
+   * imágenes con relación de aspecto 16:9 exacta (`viewBox="0 0 1280 720"` en SVG).
+   * La vista `uefi_setup` no usa imagen de fondo sino la capa DOM `#uefi-layer`.
+   */
   PCSim.VIEWS = {
     case_interior: {
       id: 'case_interior',
@@ -102,6 +184,11 @@
     uefi_setup: {
       id: 'uefi_setup',
       title: 'UEFI / BIOS Setup Utility',
+      bg: ''
+    },
+    os_install: {
+      id: 'os_install',
+      title: 'Instalador de Sistema Operativo — SO-Linux 24.04 LTS',
       bg: ''
     }
   };

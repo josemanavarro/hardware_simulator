@@ -1,4 +1,22 @@
-/* Explicaciones didácticas ampliadas + ejemplos modernos reales para cada componente del Modo Aprender */
+/**
+ * ============================================================================
+ * js/learn-details.js — Fichas didácticas ampliadas para el Modo Aprender
+ * ============================================================================
+ * Diccionario indexado exactamente por `step.id` (definido en `js/phases.js`).
+ * Cuando el alumnado selecciona o inspecciona un componente en la Alfombrilla
+ * Antiestática durante el Modo Aprender, `renderLearnPartCard()` en `js/app.js`
+ * consulta este mapa para mostrar la tarjeta flotante `#learn-part-card`.
+ *
+ * Estructura de cada entrada:
+ *  - `category` {string}: etiqueta superior de categoría técnica.
+ *  - `description` {string}: explicación didáctica detallada del componente.
+ *  - `examples` {string[]}: modelos comerciales reales y actuales de referencia.
+ *  - `viewer3d` {string} [opcional]: ID de modelo en `PCSim.Viewer3D.MODELS`
+ *    ('mobo' | 'cpu' | 'ram' | 'cooler' | 'gpu' | 'm2' | 'ssd'). Si existe,
+ *    habilita el botón "Inspeccionar y rotar en 3D (360°)" y la píldora "3D"
+ *    en la alfombrilla.
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 

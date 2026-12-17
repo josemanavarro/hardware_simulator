@@ -1,9 +1,31 @@
-/* Motor de renderizado del escenario 16:9 (componentes instalados, cables SVG y hotspots) */
+/**
+ * ============================================================================
+ * js/stage.js — Motor visual del escenario 16:9, capas y trazado SVG
+ * ============================================================================
+ * Administra todas las capas visuales del visor central (`#stage-viewport`):
+ *  - `#stage-bg-img`: fotografía base calibrada a 16:9 (`PCSim.VIEWS`).
+ *  - `#installed-layer`: piezas PNG/DOM ya instaladas, tornillos y animaciones
+ *    de montaje (CPU con load plate/palanca, destornillador animado, cristal).
+ *  - `#svg-layer` (`viewBox="0 0 1280 720"`): trazado vectorial de cables de
+ *    origen a destino con etiquetas desplazadas e interruptor visual de la PSU.
+ *  - `#hotspot-layer`: zonas destino interactivas (drag & drop + clic a clic),
+ *    ranuras RAM, trampa HDMI de placa y botones directos de encendido.
+ *  - Delegación automática a `PCSim.Explore.render()` y `PCSim.UEFI.render()`
+ *    cuando el modo o la vista activa así lo requieren.
+ *
+ * Sistema de coordenadas:
+ *  - Elementos HTML (`installed-layer`, `hotspot-layer`): porcentajes `0..100%`.
+ *  - Elementos SVG (`svg-layer`): píxeles lógicos `0..1280` (X) × `0..720` (Y).
+ *
+ * API pública (`window.PCSim.Stage`): `render(state, callbacks)` y métodos por vista.
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
+  /** Crea un elemento en el namespace SVG con los atributos proporcionados. */
   function svgEl(tag, attrs = {}) {
     const el = document.createElementNS(SVG_NS, tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -12,6 +34,10 @@
     return el;
   }
 
+  /**
+   * Posiciona una imagen de componente instalado en `#installed-layer` usando
+   * coordenadas porcentuales `{ x, y, w, h }` sobre el canvas 16:9.
+   */
   function addImgPart(container, src, box, extraClass = '', extraStyle = '') {
     const div = document.createElement('div');
     div.className = `installed-part ${extraClass}`.trim();
@@ -29,6 +55,7 @@
     return div;
   }
 
+  /** SVG inline del destornillador usado en la animación de atornillado. */
   const SCREWDRIVER_SVG = `<svg viewBox="0 0 32 88" width="100%" height="100%">
     <rect x="13" y="42" width="6" height="36" rx="1.5" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
     <polygon points="13,78 19,78 17.5,86 14.5,86" fill="#475569"/>
@@ -37,6 +64,11 @@
     <rect x="18" y="10" width="4" height="26" rx="2" fill="#0369a1" opacity="0.7"/>
   </svg>`;
 
+  /**
+   * Dibuja un tornillo en `(x%, y%)`. Cuando `animate === true` (recién instalado),
+   * añade retardo escalonado por índice, destello de apriete y destornillador animado
+   * en los primeros 4 tornillos para mantener legibilidad visual.
+   */
   function addScrew(container, x, y, idx = 0, animate = false) {
     const delayMs = animate ? idx * 130 : 0;
     const s = document.createElement('div');
@@ -67,12 +99,16 @@
     }
   }
 
+  /** Inserta una lista de coordenadas `[x%, y%]` como tornillos en lote. */
   function addScrewBatch(container, coords, animate) {
     coords.forEach(([sx, sy], i) => addScrew(container, sx, sy, i, animate));
   }
 
-  /* Dibuja un cable claramente trazado de origen -> destino, con alto contraste,
-     puntos de anclaje visibles y etiqueta desplazada con línea guía sin tapar conectores */
+  /**
+   * Dibuja un cable Bézier en el lienzo SVG (1280×720) mediante 4 trazos superpuestos
+   * (sombra, borde de alto contraste, cuerpo principal y patrón mallado), nodos de
+   * origen/destino y etiqueta desplazada con línea guía discontinua para no tapar conectores.
+   */
   function drawCable(svg, opts) {
     const {
       d,
@@ -185,8 +221,23 @@
     }
   }
 
+  /**
+   * Dibuja el cabezal plástico/metálico de un conector enchufado en SVG con
+   * sombra de contacto, bisel superior y detalle de clip/muesca.
+   */
   function drawPlugHead(svg, x, y, w, h, fill = '#0f172a', stroke = '#94a3b8') {
-    svg.appendChild(svgEl('rect', {
+    const g = svgEl('g');
+    // Sombra de apoyo sobre placa o panel
+    g.appendChild(svgEl('rect', {
+      x: x - w / 2 + 1.5,
+      y: y - h / 2 + 2,
+      width: w,
+      height: h,
+      rx: 3.2,
+      fill: 'rgba(0,0,0,0.55)'
+    }));
+    // Cuerpo principal del cabezal
+    g.appendChild(svgEl('rect', {
       x: x - w / 2,
       y: y - h / 2,
       width: w,
@@ -196,9 +247,46 @@
       stroke,
       'stroke-width': 1.5
     }));
+    // Brillo biselado superior / izquierdo
+    g.appendChild(svgEl('rect', {
+      x: x - w / 2 + 2,
+      y: y - h / 2 + 1.8,
+      width: Math.max(2, w - 4),
+      height: Math.max(1.5, Math.min(3, h * 0.24)),
+      rx: 1,
+      fill: 'rgba(255,255,255,0.22)'
+    }));
+    // Relieve central / pestaña de retención
+    const isTall = h > w * 1.25;
+    if (isTall) {
+      g.appendChild(svgEl('rect', {
+        x: x + w / 2 - 2.6,
+        y: y - h * 0.22,
+        width: 3.4,
+        height: h * 0.44,
+        rx: 1,
+        fill: stroke
+      }));
+    } else {
+      g.appendChild(svgEl('rect', {
+        x: x - w * 0.22,
+        y: y - h / 2 - 1.2,
+        width: w * 0.44,
+        height: 2.8,
+        rx: 1,
+        fill: stroke
+      }));
+    }
+    svg.appendChild(g);
   }
 
+  /** Controlador de renderizado del escenario principal. */
   PCSim.Stage = {
+    /**
+     * Punto de entrada principal de renderizado del escenario.
+     * Enruta a Modo Explorar, Fase 8 UEFI o a una de las 3 vistas hardware 16:9
+     * (`motherboard_top`, `case_interior`, `case_rear`) + capa de hotspots.
+     */
     render(state, callbacks) {
       const viewId = state.currentView;
       const viewCfg = PCSim.VIEWS[viewId];
@@ -209,11 +297,13 @@
       const svgLayer = document.getElementById('svg-layer');
       const hotspotLayer = document.getElementById('hotspot-layer');
       const uefiLayer = document.getElementById('uefi-layer');
+      const osLayer = document.getElementById('os-layer');
       const exploreLayer = document.getElementById('explore-layer');
 
       if (state.mode === 'explore') {
         bgImg.style.visibility = 'hidden';
         if (uefiLayer) { uefiLayer.classList.add('hidden'); uefiLayer.innerHTML = ''; }
+        if (osLayer) { osLayer.classList.add('hidden'); osLayer.innerHTML = ''; }
         installedLayer.innerHTML = '';
         svgLayer.innerHTML = '';
         hotspotLayer.innerHTML = '';
@@ -229,6 +319,7 @@
 
       if (viewId === 'uefi_setup') {
         bgImg.style.visibility = 'hidden';
+        if (osLayer) { osLayer.classList.add('hidden'); osLayer.innerHTML = ''; }
         viewLabel.textContent = viewCfg.title;
         installedLayer.innerHTML = '';
         svgLayer.innerHTML = '';
@@ -237,10 +328,25 @@
         return;
       }
 
+      if (viewId === 'os_install') {
+        bgImg.style.visibility = 'hidden';
+        if (uefiLayer) { uefiLayer.classList.add('hidden'); uefiLayer.innerHTML = ''; }
+        viewLabel.textContent = viewCfg.title;
+        installedLayer.innerHTML = '';
+        svgLayer.innerHTML = '';
+        hotspotLayer.innerHTML = '';
+        PCSim.OSInstaller.render(state, callbacks);
+        return;
+      }
+
       bgImg.style.visibility = 'visible';
       if (uefiLayer) {
         uefiLayer.classList.add('hidden');
         uefiLayer.innerHTML = '';
+      }
+      if (osLayer) {
+        osLayer.classList.add('hidden');
+        osLayer.innerHTML = '';
       }
 
       if (viewCfg.bg && !bgImg.src.endsWith(viewCfg.bg)) {
@@ -265,6 +371,7 @@
       this.renderHotspots(state, hotspotLayer, callbacks);
     },
 
+    /** Renderiza la vista cenital de la placa base en mesa antiestática (Fase 2). */
     renderMotherboardView(state, installedLayer, svgLayer) {
       const done = state.completedSteps;
       const justDone = state.justInstalledStepId;
@@ -340,6 +447,7 @@
       }
     },
 
+    /** Renderiza el interior de la torre ATX (Fases 1, 3, 4, 5, 6 y cierre en Fase 7). */
     renderCaseInteriorView(state, installedLayer, svgLayer) {
       const done = state.completedSteps;
       const justDone = state.justInstalledStepId;
@@ -411,7 +519,7 @@
         ], justDone === 'ssd_screws');
       }
 
-      // 5. Tarjeta Gráfica GPU de canto en PCIe x16
+      // 5. Tarjeta Gráfica GPU de canto en PCIe x16 (backplate, aletas de aluminio, heatpipes, LED y conector PCIe 8p)
       if (done.has('gpu_card')) {
         const gpuBar = document.createElement('div');
         gpuBar.className = 'gpu-installed-side';
@@ -419,7 +527,16 @@
         gpuBar.style.top = '47.2%';
         gpuBar.style.width = '22.4%';
         gpuBar.style.height = '6.2%';
-        gpuBar.innerHTML = `<span class="gpu-brand-strip">RTX / RADEON PCIe x16</span><span class="gpu-pcie-socket" title="Conector PCIe 8-pin"></span>`;
+        gpuBar.innerHTML = `
+          <span class="gpu-bracket"></span>
+          <span class="gpu-backplate-line"></span>
+          <span class="gpu-heatsink-fins" aria-hidden="true"></span>
+          <span class="gpu-heatpipe" aria-hidden="true"></span>
+          <span class="gpu-brand-strip"><i class="gpu-led-dot"></i>RTX / RADEON PCIe x16</span>
+          <span class="gpu-pcie-socket" title="Conector PCIe 8-pin">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </span>
+        `;
         installedLayer.appendChild(gpuBar);
       }
       if (done.has('gpu_screw')) {
@@ -545,6 +662,7 @@
       }
     },
 
+    /** Renderiza el panel trasero I/O, cables externos, indicador PSU y botones de encendido (Fase 7). */
     renderCaseRearView(state, installedLayer, svgLayer, hotspotLayer, callbacks) {
       const done = state.completedSteps;
       const justDone = state.justInstalledStepId;
@@ -595,18 +713,29 @@
         drawPlugHead(svgLayer, 572, 598, 26, 20, '#090d12', '#fb923c');
       }
 
-      // Indicador visual del interruptor I/O de la fuente
+      // Indicador visual realista del interruptor basculante I/O de la fuente
       const swColor = state.psuSwitchOn ? '#22c55e' : '#ef4444';
-      svgLayer.appendChild(svgEl('rect', {
-        x: 615, y: 586, width: 22, height: 26, rx: 3,
-        fill: 'rgba(15,23,42,0.75)', stroke: swColor, 'stroke-width': 2.5
+      const swG = svgEl('g');
+      swG.appendChild(svgEl('rect', {
+        x: 613, y: 584, width: 26, height: 30, rx: 4,
+        fill: '#0b1018', stroke: '#64748b', 'stroke-width': 1.6
+      }));
+      swG.appendChild(svgEl('rect', {
+        x: 616, y: 587, width: 20, height: 24, rx: 2.5,
+        fill: state.psuSwitchOn ? '#14532d' : '#450a0a', stroke: swColor, 'stroke-width': 2
+      }));
+      // Borde iluminado del lado pulsado (arriba I / abajo 0)
+      swG.appendChild(svgEl('rect', {
+        x: 618, y: state.psuSwitchOn ? 589 : 601, width: 16, height: 8, rx: 1.5,
+        fill: swColor, opacity: 0.35
       }));
       const swText = svgEl('text', {
-        x: 626, y: 604, fill: swColor,
+        x: 626, y: 604, fill: '#f8fafc',
         'font-size': 13, 'font-weight': '900', 'text-anchor': 'middle'
       });
       swText.textContent = state.psuSwitchOn ? 'I' : '0';
-      svgLayer.appendChild(swText);
+      swG.appendChild(swText);
+      svgLayer.appendChild(swG);
 
       // Si ya están conectados todos los cables externos, mostramos los botones de interruptor PSU y Encendido Power
       const allExtDone = ['ext_display', 'ext_usb', 'ext_ethernet', 'ext_power'].every((id) => done.has(id));
@@ -637,6 +766,11 @@
       }
     },
 
+    /**
+     * Genera las zonas destino interactivas (`hotspot`) solo para los pasos pendientes
+     * y desbloqueados de la vista actual, adaptando visibilidad según nivel y modo
+     * (en Modo Examen se reducen o eliminan las pistas visuales).
+     */
     renderHotspots(state, hotspotLayer, callbacks) {
       const phase = PCSim.PHASES[state.currentPhaseIndex];
       const level = PCSim.LEVELS[state.levelId];
@@ -749,6 +883,11 @@
       });
     },
 
+    /**
+     * Habilita doble modalidad de interacción sobre cada zona destino:
+     *  1) Clic tras seleccionar una pieza en la alfombrilla (ideal táctil/pizarra).
+     *  2) Drag & Drop HTML5 clásico arrastrando desde la alfombrilla.
+     */
     bindDropAndClick(el, handler, state) {
       el.addEventListener('click', (e) => {
         e.stopPropagation();

@@ -5,7 +5,7 @@
 <h1 align="center">Hardware Simulator</h1>
 
 <p align="center">
-  <strong>Simulador educativo interactivo de montaje de PC moderno y configuración UEFI/BIOS en HTML5, CSS3 y JavaScript puro.</strong><br/>
+  <strong>Simulador educativo interactivo de montaje de PC moderno, configuración UEFI/BIOS e instalación de SO-Linux en HTML5, CSS3 y JavaScript puro.</strong><br/>
   Pensado para aulas de <strong>FP Básica</strong>, <strong>SMR</strong> (Sistemas Microinformáticos y Redes) y <strong>ASIR</strong> (Administración de Sistemas Informáticos en Red).
 </p>
 
@@ -16,7 +16,7 @@
 * **100 % estático y offline**: sin servidor, sin Node.js, sin compilación y sin dependencias externas (funciona abriendo `index.html` en local, desde **GitHub Pages** o subido a **Moodle**).
 * **Compatible con ratón, touchpad, tablet y pizarra digital**: admite tanto *arrastrar y soltar* como *clic en componente → clic en destino*.
 * **3 modos de trabajo completos**:
-  * 🟦 **APRENDER**: montaje guiado en **8 fases** con fichas didácticas ampliadas, ejemplos comerciales actuales, botón de pistas, instrucciones paso a paso, animaciones de colocación (CPU + tapa/palanca de socket, tornillos con destornillador, cables origen → destino) y **visor 3D interactivo 360°** para los 7 componentes clave.
+  * 🟦 **APRENDER**: montaje guiado en **9 fases** con fichas didácticas ampliadas, ejemplos comerciales actuales, botón de pistas, instrucciones paso a paso, **vista ampliada de inspección y orientación de cabezales/conectores al colocar cables**, **guía interactiva de conectores, voltajes (ATX/AC/DC) y señales de información** (`⚡ Conectores y voltajes`), asistente completo de **instalación de SO-Linux 24.04 LTS**, animaciones de colocación (CPU + tapa/palanca de socket, tornillos con destornillador, cables origen → destino) y **visor 3D interactivo 360°** para los 7 componentes clave.
   * 🟨 **EXAMEN (Criterios de Evaluación Andalucía + PDF Moodle)**: evaluación cronometrada sin instrucciones ni salto de fase y con navegación secuencial estricta. Califica **cada Criterio de Evaluación oficial de la normativa andaluza (BOJA)** en función del **tiempo empleado**, los **errores en cada componente** y las **pistas solicitadas (`💡 Pista`)**, generando al instante un **informe PDF oficial (100 % offline)** listo para subir a Moodle / Séneca.
   * 🟧 **EXPLORAR**: banco interactivo con **12 fichas técnicas**, puntos clicables (*hotspots*) sobre los renders, guía visual para interpretar etiquetas de memoria RAM (tipo, frecuencia/PC5, latencias `CL`, voltaje JEDEC vs XMP/EXPO, ECC), preguntas rápidas de autoevaluación y acceso al **visor 3D 360°**.
 * **3 niveles de dificultad seleccionables**:
@@ -26,25 +26,27 @@
 | Ayudas visuales y ruleta asistida (en Aprender) | Completas | Parciales | Sin resaltado |
 | Dual Channel obligatorio (`A2` y `B2`) | Aviso educativo | Obligatorio | Obligatorio |
 | Chapa trasera (`I/O Shield`) antes de la placa | Aviso educativo | Obligatorio | Obligatorio |
-| Cabezal `F_PANEL` (Fase 6) | Bloque único | Zoom por pares | Zoom **pin a pin** (`+/−`) |
+| Cabezal `F_PANEL` (Fase 6) | Bloque único (con orientación) | Zoom por pares | Zoom **pin a pin** (`+/−`) |
 | Trampa didáctica HDMI placa vs GPU dedicada | Aviso educativo | Obligatorio GPU | Obligatorio GPU |
 | Orden de seguridad eléctrica (cable AC al final) | Flexible | Recomendado | Obligatorio |
 | UEFI/BIOS (Fase 8) | Reloj asistido, 1º USB, Secure Boot, VT-x | Reloj manual, USB→NVMe, Secure Boot, TPM, clave, VT-x | + `CSM` desactivado, clave robusta y **`VT-d / IOMMU`** |
+| Instalación **SO-Linux** (Fase 9) | Guiado en NVMe, DHCP, escritorio, clave ≥ 4 | Particionado manual GPT (`EFI`, `/`, `swap`), DHCP/fija, clave ≥ 6 | GPT avanzado (`+ /home`), **IPv4 estática**, `OpenSSH` y clave robusta |
 | Módulo oficial (Normativa Andalucía) | **3029** · Montaje y Mant. de Comp. (*Orden 08/11/2016 BOJA*) | **0221** · MME (*Orden 07/07/2009 BOJA*) | **0371** · FHW (*Orden 19/07/2010 BOJA*) |
-| Evaluación por Criterios (tiempo, errores y pistas) | 7 CE (`RA1–RA3`) · 12 min · −0,80 err / −0,45 pista | 7 CE (`RA1–RA3`) · 10 min · −1,10 err / −0,65 pista | 7 CE (`RA1, RA3, RA5`) · 8 min · −1,35 err / −0,85 pista |
+| Evaluación por Criterios (tiempo, errores y pistas) | 8 CE (`RA1–RA3`) · 15 min · −0,80 err / −0,45 pista | 8 CE (`RA1–RA4`) · 13 min · −1,10 err / −0,65 pista | 8 CE (`RA1, RA3, RA5`) · 11 min · −1,35 err / −0,85 pista |
 
 ---
 
-## 🧩 Las 8 fases del simulador
+## 🧩 Las 9 fases del simulador
 
 1. **Fuente de Alimentación (PSU)**: colocación y orientación en el compartimento inferior + 4 tornillos traseros.
 2. **Placa Base (en mesa antiestática)**: CPU con animación de zócalo/tapa/palanca, SSD M.2 NVMe, 2 módulos RAM DDR5 (azul anodizado), pasta térmica, disipador/ventilador y cable `CPU_FAN`.
 3. **Montaje en Caja**: chapa trasera `I/O Shield`, placa ensamblada sobre separadores (*standoffs*) y 9 tornillos ATX.
 4. **Almacenamiento**: SSD SATA 2.5" vertical en bandeja lateral + 4 tornillos.
 5. **Tarjeta Gráfica (GPU)**: inserción en `PCIe x16` reforzada + tornillos al chasis.
-6. **Cableado Interno**: ATX 24p, CPU EPS 8p, GPU PCIe 8p, SATA alimentación, SATA datos, `SYS_FAN`, USB 3.0, `HD_AUDIO` y `F_PANEL`.
-7. **Cierre y Cables Externos**: panel lateral de cristal templado + tornillos → vista trasera → DisplayPort (en GPU), USB, Ethernet RJ-45, cable de corriente AC → interruptor `0 → I` de la PSU → encendido POST.
-8. **Configuración UEFI / BIOS**: pestañas `Main` (fecha y hora), `Boot` (secuencia de arranque y `CSM`), `Security` (`Secure Boot`, `TPM 2.0`, contraseña de administrador), `Advanced` (`VT-x / AMD-V` y `VT-d / IOMMU`) y guardado con `F10`.
+6. **Cableado Interno**: ATX 24p, CPU EPS 8p, GPU PCIe 8p, SATA alimentación, SATA datos, `SYS_FAN`, USB 3.0, `HD_AUDIO` y `F_PANEL` (con paso intermedio de inspección y orientación del cabezal frente al conector).
+7. **Cierre y Cables Externos**: panel lateral de cristal templado + tornillos → vista trasera → DisplayPort (en GPU), USB, Ethernet RJ-45, cable de corriente AC (todos con inspección y orientación de conector) → interruptor `0 → I` de la PSU → encendido POST.
+8. **Configuración UEFI / BIOS**: pestañas `Main` (fecha y hora), `Boot` (secuencia de arranque y `CSM`), `Security` (`Secure Boot`, `TPM 2.0`, contraseña de administrador), `Advanced` (`VT-x / AMD-V` y `VT-d / IOMMU`) y guardado con `F10` (reinicia arrancando el instalador USB).
+9. **Instalación de SO-Linux 24.04 LTS**: asistente interactivo de 6 pasos — idioma/teclado/zona horaria, red cableada `enp3s0` (DHCP o IPv4 estática CIDR), selección de aplicaciones y servicios (`OpenSSH`, utilidades de red, KVM), particionado de disco GPT sobre `/dev/nvme0n1` y `/dev/sda` con barras visuales, creación de cuenta y proceso animado de formateo/copia/GRUB UEFI.
 
 ### 🧊 Componentes con Visor 3D interactivo 360°
 Placa Base ATX · Procesador (CPU) · Memoria RAM DDR5 · Disipador CPU · Tarjeta Gráfica (GPU) · SSD M.2 NVMe · Disco Duro / SSD SATA 2.5".
@@ -81,17 +83,20 @@ Solo con subir el código a un repositorio, GitHub muestra los archivos fuente, 
 
 ```text
 .
-├── index.html              # Interfaz principal y modales (inicio, examen, F_PANEL, 3D, POST)
-├── README.md               # Documentación del proyecto
+├── index.html              # Interfaz principal y modales (inicio, examen, conectores y voltajes, F_PANEL, 3D, POST)
+├── README.md               # Guía funcional, despliegue y resumen del proyecto
+├── documentación.md        # Documentación técnica completa (arquitectura, módulos y guías de modificación)
 ├── css/
 │   └── styles.css          # Estilos responsive (Aprender, Examen, Explorar, UEFI y Visor 3D)
 ├── js/
 │   ├── config.js               # Configuración de niveles (FP Básica, SMR, ASIR)
 │   ├── curriculum-andalucia.js # RA y Criterios de Evaluación BOJA (3029, 0221 MME, 0371 FHW)
 │   ├── phases.js               # Definición de las 8 fases, pasos, dependencias y coordenadas
+│   ├── cable-connectors.js     # Renderizados SVG detallados, orientación cara a cara y guía de voltajes/señales de los 14 conectores
 │   ├── learn-details.js    # Fichas ampliadas y ejemplos comerciales modernos
 │   ├── viewer3d.js         # Motor 3D multi-pieza 360° (7 componentes)
 │   ├── uefi.js             # Simulador interactivo de UEFI / BIOS (Fase 8)
+│   ├── os-installer.js     # Asistente de instalación de SO-Linux 24.04 LTS (Fase 9)
 │   ├── explore.js          # Modo Explorar (12 fichas, hotspots, etiquetas RAM y quizzes)
 │   ├── pdf-report.js       # Generador PDF 1.4 vectorial offline para entregas en Moodle
 │   ├── stage.js            # Motor visual del escenario, animaciones y trazado de cables SVG
@@ -107,4 +112,4 @@ Solo con subir el código a un repositorio, GitHub muestra los archivos fuente, 
 
 ## 📄 Licencia y uso educativo
 
-Proyecto creado para uso libre en docencia de ciclos formativos y educación tecnológica. Puedes adaptarlo, modificar los ejemplos comerciales en `js/learn-details.js` o ajustar los criterios de evaluación en `js/config.js` según las necesidades de tu aula.
+Proyecto creado para uso libre en docencia de ciclos formativos y educación tecnológica. Puedes adaptarlo, modificar los ejemplos comerciales en `js/learn-details.js`, ajustar las reglas de nivel en `js/config.js` o personalizar los criterios de evaluación en `js/curriculum-andalucia.js` según las necesidades de tu aula. Para modificar o extender el código, consulta la guía técnica completa en [`documentación.md`](documentación.md).

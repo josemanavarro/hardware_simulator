@@ -1,39 +1,65 @@
-/* Controlador principal del Simulador de Montaje PC (UI estilo Cisco + Lógica de 7 Fases) */
+/**
+ * ============================================================================
+ * js/app.js — Controlador principal y estado global del Simulador
+ * ============================================================================
+ * Orquesta toda la aplicación siguiendo un flujo unidireccional simple:
+ *   Evento DOM / Callback de módulo -> Mutación de `state` -> `renderAll()`
+ *
+ * Modos de ejecución (`state.mode`):
+ *  - `'learn'`  : Montaje guiado en 8 fases con pistas, instrucciones, salto de
+ *                 fase, fichas ampliadas (`learn-details.js`) y Visor 3D.
+ *  - `'exam'`   : Evaluación cronometrada sin salto de fase ni instrucciones,
+ *                 navegación secuencial estricta (`maxReachedPhaseIndex`), registro
+ *                 de errores/pistas por `stepId` y generación de PDF oficial
+ *                 según normativa BOJA Andalucía (`curriculum-andalucia.js` + `pdf-report.js`).
+ *  - `'explore'`: Banco de estudio libre con 12 fichas, hotspots y mini-tests (`explore.js`).
+ *
+ * Dependencias previas obligatorias en `window.PCSim`:
+ *  `LEVELS`, `VIEWS`, `Curriculum`, `Audio`, `PHASES`, `RAM_SLOTS`,
+ *  `CableConnectors`, `LEARN_DETAILS`, `Viewer3D`, `UEFI`, `OSInstaller`,
+ *  `Explore`, `PdfReport`, `Stage`.
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
+  /**
+   * Estado único de la sesión (fuente de verdad en memoria; sin persistencia en localStorage).
+   */
   const state = {
-    mode: 'learn',        // 'learn' | 'exam'
-    levelId: 'smr',
-    currentPhaseIndex: 0,
-    maxReachedPhaseIndex: 0,
-    currentView: 'case_interior',
-    completedSteps: new Set(),
-    installedRamSlots: [],
-    selectedPartId: null,
-    inspectedPartId: null,
-    justInstalledStepId: null,
+    mode: 'learn',        // 'learn' | 'exam' | 'explore'
+    levelId: 'smr',       // 'fpb' | 'smr' | 'asir' (clave de PCSim.LEVELS)
+    currentPhaseIndex: 0, // Índice activo en PCSim.PHASES (0..7)
+    maxReachedPhaseIndex: 0, // Bloquea saltos hacia adelante en Modo Examen
+    currentView: 'case_interior', // Clave de PCSim.VIEWS
+    completedSteps: new Set(),    // IDs de pasos completados (step.id)
+    installedRamSlots: [],        // Ranuras ocupadas en Fase 2 (ej. ['A2', 'B2'])
+    selectedPartId: null,         // Pieza seleccionada actualmente en la alfombrilla
+    inspectedPartId: null,        // Pieza cuya ficha didáctica está abierta en Modo Aprender
+    justInstalledStepId: null,    // Dispara animaciones temporales (tornillos, CPU, cables)
     justInstalledTimer: null,
-    showInstructions: false,
-    hintStepId: null,
-    psuSwitchOn: false,
-    mistakes: 0,
-    hintsUsed: 0,
-    startTime: null,
-    pendingAlign: null,   // { step, extra, angle }
-    fpanelState: null,    // Estado del modal zoom F_PANEL
-    uefi: null,           // Estado interactivo de la Fase 8 (UEFI/BIOS)
-    explore: null,        // Estado interactivo del Modo EXPLORAR
+    showInstructions: false,      // Alterna checklist vs pasos detallados en el acordeón
+    hintStepId: null,             // Paso actualmente resaltado por el botón "Pista"
+    psuSwitchOn: false,           // Interruptor trasero 0/I de la fuente (Fase 7)
+    mistakes: 0,                  // Contador global de incidencias técnicas
+    hintsUsed: 0,                 // Contador global de pistas solicitadas
+    startTime: null,              // Timestamp ms del inicio de la práctica/examen
+    pendingAlign: null,           // Estado activo de la ruleta: { step, extra, angle }
+    pendingCableAlign: null,      // Estado activo del modal de cabezal/conector: { step, extra, spec, angle, connecting }
+    fpanelState: null,            // Estado activo del modal zoom F_PANEL (SMR/ASIR)
+    uefi: null,                   // Estado interactivo de la Fase 8 (creado por PCSim.UEFI)
+    os: null,                     // Estado interactivo de la Fase 9 (creado por PCSim.OSInstaller)
+    explore: null,                // Estado interactivo del Modo EXPLORAR (PCSim.Explore)
     exam: {
       studentName: '',
       studentGroup: '',
-      modalLevel: 'smr',
-      mistakesLog: [],
-      hintsLog: [],
-      phaseMistakes: {},
-      timerId: null,
+      modalLevel: 'smr',          // Nivel preseleccionado en el modal de inicio de examen
+      mistakesLog: [],            // [{ time, phaseNum, phaseId, stepId, componentLabel, message }]
+      hintsLog: [],               // [{ time, phaseNum, phaseId, stepId, componentLabel }]
+      phaseMistakes: {},          // { [phaseId]: number }
+      timerId: null,              // Intervalo de 1 s del cronómetro de examen
       elapsedSec: 0,
-      lastReport: null
+      lastReport: null            // Último informe compilado listo para descargar en PDF
     },
     toastTimer: null
   };
@@ -59,6 +85,7 @@
     return phase.steps.every((s) => state.completedSteps.has(s.id));
   }
 
+  /** Calcula la vista de escenario correspondiente a la fase activa (Fase 7 alterna interior/trasera). */
   function computeActiveView() {
     const phase = getCurrentPhase();
     if (phase.id === 'external') {
@@ -138,6 +165,7 @@
     });
   }
 
+  /** Registra una incidencia técnica (contador global, log de examen por stepId, sonido y toast). */
   function recordMistake(msg, stepId = null) {
     state.mistakes += 1;
     logExamMistake(msg, stepId);
@@ -146,6 +174,7 @@
     showToast('error', msg, 5400);
   }
 
+  /** Sincroniza la barra superior (progreso, cronómetro, pistas, incidencias y etiquetas de modo). */
   function updateGlobalMetrics() {
     const isExam = state.mode === 'exam';
     const isExplore = state.mode === 'explore';
@@ -179,6 +208,10 @@
       document.getElementById('exam-hints-count').textContent = String(state.hintsUsed);
     }
 
+    const guideBtn = document.getElementById('btn-connectors-guide');
+    if (guideBtn) {
+      guideBtn.classList.toggle('hidden', state.mode !== 'learn');
+    }
     // En Modo Examen el botón Pista SÍ está disponible (registrando penalización en el criterio correspondiente)
     const hintBtn = document.getElementById('btn-hint');
     hintBtn.classList.toggle('hidden', isExplore);
@@ -355,7 +388,7 @@
 
       const card = document.createElement('div');
       card.className = `part-card${installed ? ' installed' : ''}${!installed && !unlocked ? ' locked' : ''}${selected ? ' selected' : ''}`;
-      card.draggable = unlocked && !phase.isUefiPhase;
+      card.draggable = unlocked && !phase.isUefiPhase && !phase.isOsPhase;
       card.dataset.partId = step.id;
 
       if (!installed && !unlocked) {
@@ -367,6 +400,8 @@
         card.title = `${step.label} (Completado)`;
       } else if (phase.isUefiPhase) {
         card.title = `Abrir ${step.label} en UEFI`;
+      } else if (phase.isOsPhase) {
+        card.title = `Ir a ${step.label} en SO-Linux`;
       } else {
         card.title = `Arrastra o haz clic en ${step.label}`;
       }
@@ -402,6 +437,15 @@
             renderAll();
           } else if (step.uefiAction === 'save') {
             handleUefiSaveAndExit();
+          }
+        });
+      } else if (phase.isOsPhase) {
+        card.style.cursor = 'pointer';
+        card.addEventListener('click', () => {
+          if (state.os && !state.os.installing && step.osStep) {
+            state.os.activeStep = step.osStep;
+            PCSim.Audio.rotate();
+            renderAll();
           }
         });
       } else if (unlocked) {
@@ -455,9 +499,23 @@
       const doneCount = ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization']
         .filter((id) => state.completedSteps.has(id)).length;
       hintEl.textContent = doneCount === 4
-        ? 'UEFI lista · Pulsa F10 para guardar cambios y arrancar'
+        ? 'UEFI lista · Pulsa F10 para guardar y arrancar el instalador SO-Linux'
         : `Fase 8/${totalPhases} · Configura los 4 apartados UEFI (${doneCount}/4)`;
       matText.textContent = 'Accesos rápidos a las pestañas UEFI (o pulsa F10 al terminar)';
+      return;
+    }
+
+    if (phase.isOsPhase) {
+      const doneCount = ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account']
+        .filter((id) => state.completedSteps.has(id)).length;
+      if (state.os && state.os.installDone) {
+        hintEl.textContent = 'SO-Linux 24.04 LTS instalado · Pulsa "Reiniciar y finalizar"';
+      } else if (doneCount === 5) {
+        hintEl.textContent = 'Asistente completo (5/5) · Pulsa "Instalar SO-Linux ahora"';
+      } else {
+        hintEl.textContent = `Fase 9/${totalPhases} · Completa el asistente SO-Linux (${doneCount}/5)`;
+      }
+      matText.textContent = 'Accesos rápidos a cada paso del instalador SO-Linux 24.04 LTS';
       return;
     }
 
@@ -494,10 +552,42 @@
     return null;
   }
 
+  /** Devuelve la clase CSS cromática para cada píldora de voltaje. */
+  function getVoltageChipClass(voltStr) {
+    const s = String(voltStr || '').toUpperCase();
+    if (s.includes('230') || s.includes('AC')) return 'v-ac';
+    if (s.includes('VSB')) return 'v-vsb';
+    if (s.includes('12')) return 'v-12';
+    if (s.includes('3,3') || s.includes('3.3')) return 'v-33';
+    if (s.includes('5')) return 'v-5';
+    return 'v-gnd';
+  }
+
+  /** Genera las píldoras HTML de voltajes (o etiqueta de solo señal si no lleva potencia). */
+  function renderVoltageChipsHtml(elec) {
+    if (!elec || !elec.voltages || elec.voltages.length === 0) {
+      return '<span class="volt-chip v-signal">⇄ Solo señal (sin potencia)</span>';
+    }
+    return elec.voltages
+      .map((v) => `<span class="volt-chip ${getVoltageChipClass(v)}">${v}</span>`)
+      .join('');
+  }
+
+  /** Genera la etiqueta de clasificación del cable (Alimentación / Información / Mixto). */
+  function getRoleBadgeText(elec) {
+    if (!elec) return '';
+    const icon = elec.role === 'power' ? '⚡' : elec.role === 'data' ? '⇄' : '⚡⇄';
+    return `${icon} ${elec.roleLabel}`;
+  }
+
+  /**
+   * Muestra u oculta la tarjeta didáctica flotante (`#learn-part-card`) en Modo Aprender
+   * con explicación técnica, ficha eléctrica/señal para cables, ejemplos modernos y botón 3D.
+   */
   function renderLearnPartCard() {
     const card = document.getElementById('learn-part-card');
     if (!card) return;
-    if (state.mode !== 'learn' || state.currentView === 'uefi_setup' || !state.inspectedPartId) {
+    if (state.mode !== 'learn' || state.currentView === 'uefi_setup' || state.currentView === 'os_install' || !state.inspectedPartId) {
       card.classList.add('hidden');
       return;
     }
@@ -511,6 +601,21 @@
     document.getElementById('lpc-category').textContent = detail.category;
     document.getElementById('lpc-title').textContent = step.label;
     document.getElementById('lpc-desc').textContent = detail.description;
+
+    const elecBox = document.getElementById('lpc-electrical');
+    const connSpec = PCSim.CableConnectors && PCSim.CableConnectors.get(step.id);
+    if (elecBox && connSpec && connSpec.electrical) {
+      const elec = connSpec.electrical;
+      const roleEl = document.getElementById('lpc-elec-role');
+      roleEl.className = `elec-role-badge role-${elec.role}`;
+      roleEl.textContent = getRoleBadgeText(elec);
+      document.getElementById('lpc-elec-pins').textContent = elec.pins;
+      document.getElementById('lpc-elec-voltages').innerHTML = renderVoltageChipsHtml(elec);
+      document.getElementById('lpc-elec-data').textContent = elec.dataSignals;
+      elecBox.classList.remove('hidden');
+    } else if (elecBox) {
+      elecBox.classList.add('hidden');
+    }
 
     const exList = document.getElementById('lpc-examples-list');
     exList.innerHTML = (detail.examples || [])
@@ -527,8 +632,101 @@
     card.classList.remove('hidden');
   }
 
+  /**
+   * Abre la guía completa de conectores, voltajes y señales de información (solo Modo Aprender).
+   */
+  function openConnectorsGuideModal(initialFilter = 'all') {
+    if (!PCSim.CableConnectors) return;
+
+    // 1. Renderizar resumen de raíles ATX
+    const railsGrid = document.getElementById('cguide-rails-grid');
+    if (railsGrid) {
+      railsGrid.innerHTML = (PCSim.CableConnectors.POWER_RAILS || [])
+        .map((r) => `
+          <div class="cguide-rail-item">
+            <span class="volt-chip ${getVoltageChipClass(r.rail)}">${r.rail}</span>
+            <p>${r.use}</p>
+          </div>
+        `)
+        .join('');
+    }
+
+    // 2. Actualizar contadores en botones de filtro
+    const all = PCSim.CableConnectors.listAll();
+    const counts = {
+      all: all.length,
+      power: all.filter((c) => c.electrical && c.electrical.role === 'power').length,
+      data: all.filter((c) => c.electrical && c.electrical.role === 'data').length,
+      mixed: all.filter((c) => c.electrical && c.electrical.role === 'mixed').length
+    };
+    document.querySelectorAll('#cguide-filters .cguide-filter-btn').forEach((btn) => {
+      const f = btn.dataset.filter;
+      btn.classList.toggle('active', f === initialFilter);
+      if (f === 'all') btn.textContent = `Todos (${counts.all})`;
+      else if (f === 'power') btn.textContent = `⚡ Alimentación (${counts.power})`;
+      else if (f === 'data') btn.textContent = `⇄ Solo información (${counts.data})`;
+      else if (f === 'mixed') btn.textContent = `⚡⇄ Mixtos: energía + información (${counts.mixed})`;
+    });
+
+    renderConnectorsGuideGrid(initialFilter);
+    document.getElementById('connectors-guide-modal').classList.add('active');
+  }
+
+  function renderConnectorsGuideGrid(filter = 'all') {
+    const grid = document.getElementById('cguide-grid');
+    if (!grid || !PCSim.CableConnectors) return;
+
+    const items = PCSim.CableConnectors.listAll().filter((c) => {
+      if (filter === 'all') return true;
+      return c.electrical && c.electrical.role === filter;
+    });
+
+    grid.innerHTML = items
+      .map((c) => {
+        const elec = c.electrical || {};
+        return `
+          <article class="cguide-item role-${elec.role || 'data'}">
+            <div class="cguide-item-head">
+              <div>
+                <span class="elec-role-badge role-${elec.role || 'data'}">${getRoleBadgeText(elec)}</span>
+                <h3>${c.title}</h3>
+                <div class="cguide-item-loc">${elec.location || ''} · <code>${elec.pins || ''}</code></div>
+              </div>
+            </div>
+
+            <div class="cguide-thumbs">
+              <div class="cguide-thumb-box">
+                <span>Conector equipo</span>
+                <div class="cguide-thumb-svg">${c.renderSocket()}</div>
+              </div>
+              <div class="cguide-thumb-box">
+                <span>Cabezal cable</span>
+                <div class="cguide-thumb-svg">${c.renderPlug()}</div>
+              </div>
+            </div>
+
+            <div class="cguide-specs">
+              <div class="cguide-spec-block">
+                <span class="cguide-spec-label">Voltajes que maneja</span>
+                <div class="elec-volt-list">${renderVoltageChipsHtml(elec)}</div>
+                <span>${elec.voltageNote || ''}</span>
+              </div>
+              <div class="cguide-spec-block">
+                <span class="cguide-spec-label">Información / Señales</span>
+                <span>${elec.dataSignals || ''}</span>
+              </div>
+            </div>
+
+            <p class="cguide-item-summary">${elec.summary || ''}</p>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
   function selectPart(partId, fromDrag = false) {
     closeAlignWidget();
+    closeCableAlignModal();
     const deselecting = state.selectedPartId === partId && !fromDrag;
     state.selectedPartId = deselecting ? null : partId;
     if (state.mode === 'learn') {
@@ -538,6 +736,18 @@
   }
 
   /* ============== INTERACCIÓN CON EL ESCENARIO ============== */
+  /**
+   * Núcleo de validación del simulador al hacer clic o soltar un componente sobre un destino.
+   * Orden de comprobaciones:
+   *  1) Trampa didáctica HDMI placa vs GPU (Fase 7).
+   *  2) Validación de ranura RAM y Dual Channel A2/B2 (Fase 2).
+   *  3) Coincidencia del destino con el componente seleccionado.
+   *  4) Orden obligatorio Chapa I/O antes de Placa Base (Fase 3 en SMR/ASIR).
+   *  5) Orden de seguridad eléctrica: cable AC al final (Fase 7 en ASIR).
+   *  6) Desvío a modal zoom `F_PANEL` (Fase 6 en SMR/ASIR).
+   *  7) Desvío a modal de inspección y orientación de cabezal/conector para cables (`PCSim.CableConnectors`).
+   *  8) Desvío a ruleta de rotación si el paso define `step.align`.
+   */
   function handleTargetInteract(partId, info) {
     const phase = getCurrentPhase();
     const step = phase.steps.find((s) => s.id === partId);
@@ -608,7 +818,13 @@
       return;
     }
 
-    // 7. Si requiere ruleta de alineación/rotación estilo Cisco
+    // 7. Paso intermedio de cables: vista cara a cara del conector y cabezal orientable
+    if (PCSim.CableConnectors && PCSim.CableConnectors.has(step.id)) {
+      openCableAlignModal(step, info);
+      return;
+    }
+
+    // 8. Si requiere ruleta de alineación/rotación estilo Cisco
     if (step.align) {
       openAlignWidget(step, info);
       return;
@@ -684,7 +900,162 @@
     completeStep(step, extra);
   }
 
+  /* ============== MODAL DE INSPECCIÓN Y ORIENTACIÓN DE CABLES ============== */
+  /**
+   * Abre el paso intermedio para cables tras localizar su conector en el escenario.
+   * Muestra el renderizado del conector fijo del equipo junto al cabezal girable
+   * del cable (`PCSim.CableConnectors`) para que el alumno lo oriente antes de encajarlo.
+   */
+  function openCableAlignModal(step, extra) {
+    const spec = PCSim.CableConnectors && PCSim.CableConnectors.get(step.id);
+    if (!spec) {
+      completeStep(step, extra);
+      return;
+    }
+
+    closeAlignWidget();
+    state.pendingCableAlign = {
+      step,
+      extra,
+      spec,
+      angle: spec.initialAngle,
+      connecting: false
+    };
+
+    document.getElementById('cable-align-title').textContent = spec.title;
+    document.getElementById('cable-socket-title').textContent = spec.socketTitle;
+    document.getElementById('cable-plug-title').textContent = spec.plugTitle;
+    document.getElementById('cable-socket-render').innerHTML = spec.renderSocket();
+    document.getElementById('cable-plug-rotor').innerHTML = spec.renderPlug();
+
+    const guideEl = document.getElementById('cable-align-guide');
+    const elecBar = document.getElementById('cable-align-electrical');
+    if (state.mode === 'exam') {
+      guideEl.textContent = 'Modo Examen: inspecciona la forma, pestañas, muescas o pines ciegos del conector del equipo y gira el cabezal del cable hasta que coincidan exactamente.';
+      if (elecBar) elecBar.classList.add('hidden');
+    } else {
+      guideEl.textContent = `Guía mecánica: ${spec.keyFeature}`;
+      if (elecBar && spec.electrical) {
+        const elec = spec.electrical;
+        elecBar.innerHTML = `
+          <div class="cae-left">
+            <span class="elec-role-badge role-${elec.role}">${getRoleBadgeText(elec)}</span>
+            <div class="elec-volt-list">${renderVoltageChipsHtml(elec)}</div>
+          </div>
+          <div class="cae-right">
+            <div class="cae-line"><strong>Tensión / Potencia:</strong> ${elec.voltageNote}</div>
+            <div class="cae-line"><strong>Información / Señales:</strong> ${elec.dataSignals}</div>
+          </div>
+        `;
+        elecBar.classList.remove('hidden');
+      } else if (elecBar) {
+        elecBar.classList.add('hidden');
+      }
+    }
+
+    const fb = document.getElementById('cable-align-feedback');
+    fb.className = 'cable-align-feedback hidden';
+    fb.textContent = '';
+
+    const wb = document.getElementById('cable-align-workbench');
+    wb.classList.remove('snap-success', 'shake-error');
+
+    updateCableAlignVisual();
+    document.getElementById('cable-align-modal').classList.add('active');
+  }
+
+  function closeCableAlignModal() {
+    state.pendingCableAlign = null;
+    const modal = document.getElementById('cable-align-modal');
+    if (modal) modal.classList.remove('active');
+  }
+
+  function rotateCableAlign(deltaDir) {
+    const pending = state.pendingCableAlign;
+    if (!pending || pending.connecting) return;
+    const stepDeg = pending.spec.stepDeg || 90;
+    pending.angle = (pending.angle + deltaDir * stepDeg + 360) % 360;
+    PCSim.Audio.rotate();
+    const fb = document.getElementById('cable-align-feedback');
+    if (fb && !fb.classList.contains('hidden')) {
+      fb.classList.add('hidden');
+    }
+    updateCableAlignVisual();
+  }
+
+  function updateCableAlignVisual() {
+    const pending = state.pendingCableAlign;
+    if (!pending) return;
+    const { spec, angle } = pending;
+    const isCorrect = angle === spec.correctAngle;
+    const showCue = state.mode !== 'exam' && getLevel().showAlignCue;
+
+    const rotor = document.getElementById('cable-plug-rotor');
+    const ring = document.getElementById('cable-plug-ring');
+    const bridge = document.getElementById('cable-align-bridge');
+    const bridgeLbl = document.getElementById('cable-bridge-label');
+    const angleLbl = document.getElementById('cable-angle-label');
+    const pill = document.getElementById('cable-status-pill');
+
+    rotor.style.transform = `rotate(${angle}deg)`;
+    angleLbl.textContent = `Rotación: ${angle}°`;
+
+    if (showCue && isCorrect) {
+      ring.classList.add('aligned-ok');
+      bridge.classList.add('aligned-ok');
+      bridgeLbl.textContent = '✓ Alineado';
+      pill.textContent = '✓ Orientación correcta';
+      pill.className = 'align-status-pill ok';
+    } else {
+      ring.classList.remove('aligned-ok');
+      bridge.classList.remove('aligned-ok');
+      bridgeLbl.textContent = 'Alinea y acopla';
+      pill.textContent = showCue ? 'Gira para alinear' : 'Comprueba muescas y pines';
+      pill.className = 'align-status-pill';
+    }
+  }
+
+  function confirmCableAlignConnect() {
+    const pending = state.pendingCableAlign;
+    if (!pending || pending.connecting) return;
+    const { step, extra, spec, angle } = pending;
+    const wb = document.getElementById('cable-align-workbench');
+    const fb = document.getElementById('cable-align-feedback');
+
+    if (angle !== spec.correctAngle) {
+      wb.classList.remove('shake-error');
+      void wb.offsetWidth; // Reinicia la animación de rechazo mecánico
+      wb.classList.add('shake-error');
+      const errMsg = `Orientación incorrecta (${angle}°). ${spec.errorHint} Nunca fuerces un conector si las guías no coinciden.`;
+      fb.className = 'cable-align-feedback err';
+      fb.textContent = `⚠ ${errMsg}`;
+      recordMistake(errMsg, step.id);
+      return;
+    }
+
+    pending.connecting = true;
+    wb.classList.remove('shake-error');
+    wb.classList.add('snap-success');
+    document.getElementById('cable-plug-ring').classList.add('aligned-ok');
+    document.getElementById('cable-align-bridge').classList.add('aligned-ok');
+    document.getElementById('cable-bridge-label').textContent = '✓ Encajado';
+    fb.className = 'cable-align-feedback ok';
+    fb.textContent = '✓ Cabezal orientado correctamente. Encajando cable en el conector...';
+    PCSim.Audio.snap();
+
+    setTimeout(() => {
+      if (state.pendingCableAlign !== pending) return;
+      closeCableAlignModal();
+      completeStep(step, { ...(extra || {}), silentSnap: true });
+    }, 420);
+  }
+
   /* ============== COMPLETAR UN PASO ============== */
+  /**
+   * Marca un paso como completado, activa la animación temporal (`justInstalledStepId`),
+   * reproduce el efecto sonoro adecuado, actualiza la vista y avanza automáticamente
+   * de fase (1..6) cuando todos sus pasos están completos.
+   */
   function completeStep(step, extra = {}) {
     state.completedSteps.add(step.id);
     if (extra.ramSlot) {
@@ -704,7 +1075,7 @@
     } else if (step.id === 'cpu_chip') {
       PCSim.Audio.snap();
       setTimeout(() => PCSim.Audio.snap(), 1100); // Clic adicional al cerrar la palanca del socket
-    } else {
+    } else if (!extra.silentSnap) {
       PCSim.Audio.snap();
     }
 
@@ -936,6 +1307,10 @@
     }, 650);
   }
 
+  /**
+   * Sincroniza el estado de los 4 pasos de la Fase 8 en `state.completedSteps`
+   * cada vez que el usuario modifica un ajuste dentro de la interfaz UEFI.
+   */
   function syncUefiSteps(toastMsg) {
     const res = PCSim.UEFI.evaluateCriteria(state.uefi, state.levelId);
     const map = [
@@ -970,6 +1345,7 @@
     renderAll();
   }
 
+  /** Valida todos los criterios UEFI del nivel al pulsar F10 y abre el resumen POST final. */
   function handleUefiSaveAndExit() {
     const cfg = getLevel().uefi;
     const res = PCSim.UEFI.evaluateCriteria(state.uefi, state.levelId);
@@ -1011,6 +1387,51 @@
     state.completedSteps.add('uefi_save');
     PCSim.Audio.phaseComplete();
     renderAll();
+
+    const osIdx = PCSim.PHASES.findIndex((p) => p.id === 'os_install');
+    if (osIdx >= 0) {
+      showToast('success', 'UEFI guardada ✓ — Reiniciando desde USB: Instalador de SO-Linux (Fase 9)...', 4000);
+      setTimeout(() => {
+        if (state.currentPhaseIndex === PCSim.PHASES.findIndex((p) => p.id === 'uefi')) {
+          switchPhase(osIdx);
+        }
+      }, 750);
+    } else {
+      showPostSummaryModal();
+    }
+  }
+
+  /**
+   * Sincroniza los 6 pasos de la Fase 9 (SO-Linux) en `state.completedSteps`
+   * cada vez que el alumno aplica o modifica un paso del asistente.
+   */
+  function syncOsSteps(toastMsg) {
+    if (!state.os || !PCSim.OSInstaller) return;
+    const res = PCSim.OSInstaller.evaluateCriteria(state.os, state.levelId);
+    const map = [
+      ['os_locale', res.localeOk],
+      ['os_network', res.networkOk],
+      ['os_software', res.softwareOk],
+      ['os_partitions', res.partitionsOk],
+      ['os_account', res.accountOk],
+      ['os_install', res.installOk]
+    ];
+    map.forEach(([id, ok]) => {
+      if (ok) state.completedSteps.add(id);
+      else state.completedSteps.delete(id);
+    });
+    if (toastMsg) {
+      showToast('success', toastMsg, 3800);
+    }
+    state.hintStepId = null;
+    renderAll();
+  }
+
+  /** Completa la Fase 9 tras el reinicio final de SO-Linux y abre el resumen POST / boletín PDF. */
+  function handleOsComplete() {
+    state.completedSteps.add('os_install');
+    PCSim.Audio.postBeep();
+    renderAll();
     showPostSummaryModal();
   }
 
@@ -1022,6 +1443,11 @@
     return 'Insuficiente';
   }
 
+  /**
+   * Compila el objeto de informe completo del Modo Examen (calificación por CE BOJA,
+   * verificaciones técnicas hardware/UEFI, logs de errores/pistas y código `HWSIM-...`)
+   * consumido tanto por el modal POST como por `PCSim.PdfReport.download()`.
+   */
   function buildExamReport(elapsedSec) {
     const evalData = PCSim.Curriculum.evaluate(
       state.levelId,
@@ -1076,7 +1502,8 @@
         uefiClock: `${state.uefi.dateValue} ${state.uefi.timeValue} (Sincronizado)`,
         uefiBoot: bootSummary,
         uefiSecurity: secSummary,
-        uefiVirt: virtSummary
+        uefiVirt: virtSummary,
+        osSummary: PCSim.OSInstaller ? PCSim.OSInstaller.buildSummaryText(state.os, state.levelId) : 'SO-Linux 24.04 LTS'
       },
       mistakesLog: state.exam.mistakesLog.slice(),
       hintsLog: state.exam.hintsLog.slice()
@@ -1086,6 +1513,7 @@
     return report;
   }
 
+  /** Muestra el modal final de arranque POST/BIOS (resumen libre o boletín oficial en Examen). */
   function showPostSummaryModal() {
     stopExamTimer();
     const elapsedSec = Math.max(1, getElapsedSeconds());
@@ -1102,6 +1530,10 @@
     const uefiLine = document.getElementById('bios-uefi-line');
     if (uefiLine) {
       uefiLine.innerHTML = `<strong>UEFI/BIOS:</strong> ${state.uefi.dateValue} ${state.uefi.timeValue} · Boot ${bootSummary} · ${secSummary} · ${virtSummary}`;
+    }
+    const osLine = document.getElementById('bios-os-line');
+    if (osLine && PCSim.OSInstaller) {
+      osLine.innerHTML = `<strong>Sistema Operativo:</strong> ${PCSim.OSInstaller.buildSummaryText(state.os, state.levelId)}`;
     }
 
     const isExam = state.mode === 'exam';
@@ -1194,6 +1626,7 @@
   /* ============== NAVEGACIÓN DE FASES, PISTA Y SALTAR FASE ============== */
   function switchPhase(idx) {
     closeAlignWidget();
+    closeCableAlignModal();
     state.currentPhaseIndex = idx;
     if (idx > state.maxReachedPhaseIndex) {
       state.maxReachedPhaseIndex = idx;
@@ -1258,6 +1691,21 @@
       PCSim.UEFI.applyAutoComplete(state.uefi, state.levelId);
       phase.steps.forEach((s) => state.completedSteps.add(s.id));
       PCSim.Audio.phaseComplete();
+      const osIdx = PCSim.PHASES.findIndex((p) => p.id === 'os_install');
+      if (osIdx >= 0) {
+        switchPhase(osIdx);
+        showToast('info', 'UEFI completada automáticamente. Comenzando Fase 9: Instalación de SO-Linux.');
+      } else {
+        renderAll();
+        showPostSummaryModal();
+      }
+      return;
+    }
+
+    if (phase.isOsPhase) {
+      PCSim.OSInstaller.applyAutoComplete(state.os, state.levelId);
+      phase.steps.forEach((s) => state.completedSteps.add(s.id));
+      PCSim.Audio.phaseComplete();
       renderAll();
       showPostSummaryModal();
       return;
@@ -1273,6 +1721,7 @@
     state.selectedPartId = null;
     state.hintStepId = null;
     closeAlignWidget();
+    closeCableAlignModal();
     PCSim.Audio.phaseComplete();
 
     if (phase.id === 'external') {
@@ -1285,6 +1734,11 @@
     }
   }
 
+  /**
+   * Muestra una pista contextual para el siguiente paso desbloqueado de la fase activa.
+   * En Modo Examen registra la solicitud en `state.exam.hintsLog` para descontar
+   * puntuación únicamente del Criterio de Evaluación asociado a ese `stepId`.
+   */
   function triggerHint() {
     const phase = getCurrentPhase();
     const nextStep = phase.steps.find((s) => !state.completedSteps.has(s.id) && isStepUnlocked(s));
@@ -1321,6 +1775,42 @@
       return;
     }
 
+    if (phase.isOsPhase) {
+      state.hintsUsed += 1;
+      const cfg = getLevel().os;
+      if (!nextStep || nextStep.id === 'os_install') {
+        logExamHint('os_install', 'Instalar SO-Linux');
+        state.hintStepId = 'os_install';
+        state.os.activeStep = 'summary';
+        renderAll();
+        showToast('info', state.os.installDone ? '💡 Pista: pulsa "Reiniciar y finalizar →" para cerrar la instalación.' : '💡 Pista: todos los pasos están listos. Pulsa "Instalar SO-Linux ahora →".', 5200);
+        return;
+      }
+      logExamHint(nextStep.id, nextStep.shortLabel);
+      state.hintStepId = nextStep.id;
+      if (nextStep.osStep) state.os.activeStep = nextStep.osStep;
+      renderAll();
+      const osHints = {
+        os_locale: '💡 Pista (Idioma): elige Español (España), teclado Español (ES) y zona horaria Europe/Madrid.',
+        os_network: cfg.requireStaticIp
+          ? '💡 Pista (Red ASIR): activa Manual (IPv4 estática) e introduce IP, /24, puerta de enlace en la misma subred y DNS (ej. 192.168.1.50 / 24 / 192.168.1.1 / 1.1.1.1).'
+          : '💡 Pista (Red): deja activa la interfaz enp3s0 en DHCP (o introduce una IPv4 estática válida) y pulsa Aplicar.',
+        os_software: cfg.requireSshServer
+          ? '💡 Pista (Software ASIR): marca Actualizaciones/controladores, Servidor OpenSSH y al menos una herramienta técnica (Red o KVM).'
+          : '💡 Pista (Software): selecciona Escritorio completo (o Ofimática) y marca Actualizaciones/controladores.',
+        os_partitions: cfg.allowGuidedPartition
+          ? '💡 Pista (Particiones FPB): en modo guiado selecciona el disco rápido /dev/nvme0n1 (SSD M.2 NVMe 1 TB).'
+          : cfg.requireSeparateHome
+          ? `💡 Pista (Particiones ASIR): modo manual GPT con /boot/efi (FAT32 ≥ ${cfg.minEfiMb} MB), / (ext4 ≥ ${cfg.minRootGb} GB), /home (ext4 ≥ ${cfg.minHomeGb} GB) y swap (≥ ${cfg.minSwapGb} GB).`
+          : `💡 Pista (Particiones SMR): modo manual GPT sobre /dev/nvme0n1 con /boot/efi (FAT32 ≥ ${cfg.minEfiMb} MB), / (ext4 ≥ ${cfg.minRootGb} GB) y swap (≥ ${cfg.minSwapGb} GB).`,
+        os_account: cfg.requireStrongUserPass
+          ? `💡 Pista (Cuenta ASIR): usuario en minúsculas, hostname sin espacios, contraseña ≥ ${cfg.minUserPassLen} caracteres con letras y números, y exigir contraseña al iniciar sesión.`
+          : `💡 Pista (Cuenta): introduce tu nombre, hostname sin espacios, usuario en minúsculas y contraseña de al menos ${cfg.minUserPassLen} caracteres.`
+      };
+      showToast('info', osHints[nextStep.id] || 'Completa el paso activo del asistente SO-Linux.', 5800);
+      return;
+    }
+
     if (!nextStep) {
       if (phase.id === 'external' && isPhaseComplete(phase)) {
         state.hintsUsed += 1;
@@ -1345,6 +1835,7 @@
 
   function resetSimulation(openDifficultyModal = false, keepMode = false) {
     closeAlignWidget();
+    closeCableAlignModal();
     stopExamTimer();
     if (!keepMode && openDifficultyModal) {
       state.mode = 'learn';
@@ -1361,12 +1852,15 @@
     state.hintsUsed = 0;
     state.startTime = Date.now();
     state.uefi = PCSim.UEFI.createInitialState(state.levelId);
+    state.os = PCSim.OSInstaller.createInitialState(state.levelId);
     state.exam.mistakesLog = [];
     state.exam.hintsLog = [];
     state.exam.phaseMistakes = {};
     state.exam.lastReport = null;
     document.getElementById('post-modal').classList.remove('active');
     document.getElementById('fpanel-modal').classList.remove('active');
+    const cgModal = document.getElementById('connectors-guide-modal');
+    if (cgModal) cgModal.classList.remove('active');
 
     if (state.mode === 'exam' && !openDifficultyModal) {
       startExamTimer();
@@ -1380,12 +1874,15 @@
 
   function openExploreMode() {
     closeAlignWidget();
+    closeCableAlignModal();
     stopExamTimer();
     state.mode = 'explore';
     if (!state.explore) state.explore = PCSim.Explore.createInitialState();
     document.getElementById('difficulty-modal').classList.remove('active');
     document.getElementById('exam-start-modal').classList.remove('active');
     document.getElementById('post-modal').classList.remove('active');
+    const cgModal = document.getElementById('connectors-guide-modal');
+    if (cgModal) cgModal.classList.remove('active');
     renderAll();
     showToast('info', 'Modo Explorar activo: haz clic en los puntos numerados y responde las preguntas rápidas.', 4200);
   }
@@ -1402,6 +1899,10 @@
     renderAll();
   }
 
+  /**
+   * Punto único de re-renderizado global: actualiza barra superior, acordeón lateral,
+   * alfombrilla antiestática, tarjeta didáctica y el escenario central (Stage / UEFI / Explorar).
+   */
   function renderAll() {
     updateGlobalMetrics();
     renderSidebar();
@@ -1415,6 +1916,10 @@
       onUefiStepSync: (msg) => syncUefiSteps(msg),
       onUefiError: (msg, stepId) => recordMistake(msg, stepId),
       onUefiSaveAndExit: () => handleUefiSaveAndExit(),
+      onOsChanged: () => renderAll(),
+      onOsStepSync: (msg) => syncOsSteps(msg),
+      onOsError: (msg, stepId) => recordMistake(msg, stepId),
+      onOsComplete: () => handleOsComplete(),
       onExploreChanged: () => renderAll()
     });
   }
@@ -1437,7 +1942,8 @@
       document.getElementById('difficulty-modal').classList.remove('active');
       if (!state.startTime) state.startTime = Date.now();
       state.uefi = PCSim.UEFI.createInitialState(state.levelId);
-      ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization', 'uefi_save'].forEach((id) => state.completedSteps.delete(id));
+      state.os = PCSim.OSInstaller.createInitialState(state.levelId);
+      ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization', 'uefi_save', 'os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install'].forEach((id) => state.completedSteps.delete(id));
       renderAll();
       showToast('info', `Modo Aprender (${getLevel().name}) activado. Empieza por la Fase 1: Fuente de Alimentación.`);
     });
@@ -1478,14 +1984,31 @@
     });
 
     // Botones HUD del escenario
+    document.getElementById('btn-connectors-guide').addEventListener('click', () => openConnectorsGuideModal('all'));
     document.getElementById('btn-hint').addEventListener('click', triggerHint);
     document.getElementById('btn-skip-phase').addEventListener('click', skipCurrentPhase);
+
+    // Acceso y filtros de la Guía de Conectores y Voltajes (Modo Aprender)
+    document.getElementById('btn-lpc-open-guide').addEventListener('click', () => openConnectorsGuideModal('all'));
+    document.querySelectorAll('#cguide-filters .cguide-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#cguide-filters .cguide-filter-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderConnectorsGuideGrid(btn.dataset.filter || 'all');
+      });
+    });
 
     // Controles de la ruleta de alineación
     document.getElementById('btn-rotate-left').addEventListener('click', () => rotateAlign(-1));
     document.getElementById('btn-rotate-right').addEventListener('click', () => rotateAlign(1));
     document.getElementById('btn-align-install').addEventListener('click', confirmAlignInstall);
     document.getElementById('btn-align-cancel').addEventListener('click', closeAlignWidget);
+
+    // Controles del modal de orientación de cabezal y conector de cables
+    document.getElementById('btn-cable-rot-left').addEventListener('click', () => rotateCableAlign(-1));
+    document.getElementById('btn-cable-rot-right').addEventListener('click', () => rotateCableAlign(1));
+    document.getElementById('btn-cable-connect').addEventListener('click', confirmCableAlignConnect);
+    document.getElementById('btn-cable-align-cancel').addEventListener('click', closeCableAlignModal);
 
     // Tarjeta didáctica del Modo Aprender y Visor 3D
     document.getElementById('btn-lpc-close').addEventListener('click', () => {
@@ -1505,8 +2028,12 @@
       if (PCSim.Viewer3D) PCSim.Viewer3D.close();
     });
 
-    // Atajos de teclado para la ruleta, Visor 3D y tecla F10 en UEFI
+    // Atajos de teclado para la ruleta, Visor 3D, guía de conectores y tecla F10 en UEFI
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('connectors-guide-modal').classList.contains('active')) {
+        document.getElementById('connectors-guide-modal').classList.remove('active');
+        return;
+      }
       if (e.key === 'Escape' && document.getElementById('viewer3d-modal').classList.contains('active')) {
         if (PCSim.Viewer3D) PCSim.Viewer3D.close();
         return;
@@ -1514,6 +2041,13 @@
       if (state.currentView === 'uefi_setup' && e.key === 'F10') {
         e.preventDefault();
         handleUefiSaveAndExit();
+        return;
+      }
+      if (state.pendingCableAlign) {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); rotateCableAlign(-1); }
+        else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'r') { e.preventDefault(); rotateCableAlign(1); }
+        else if (e.key === 'Enter') { e.preventDefault(); confirmCableAlignConnect(); }
+        else if (e.key === 'Escape') { e.preventDefault(); closeCableAlignModal(); }
         return;
       }
       if (!state.pendingAlign) return;
@@ -1588,8 +2122,10 @@
     });
   }
 
+  /** Arranca la aplicación una vez cargado el DOM inicializando UEFI, Explorar y listeners. */
   document.addEventListener('DOMContentLoaded', () => {
     state.uefi = PCSim.UEFI.createInitialState(state.levelId);
+    state.os = PCSim.OSInstaller.createInitialState(state.levelId);
     state.explore = PCSim.Explore.createInitialState();
     initEvents();
     renderAll();

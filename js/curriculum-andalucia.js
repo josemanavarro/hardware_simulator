@@ -1,10 +1,34 @@
-/* Normativa curricular de FP en Andalucía (BOJA) y motor de calificación por Criterios de Evaluación
-   - FP Básica: Módulo 3029. Montaje y mantenimiento de sistemas y componentes informáticos (Orden 8 nov 2016, BOJA 241)
-   - SMR (GM):  Módulo 0221. Montaje y mantenimiento de equipos - MME (Orden 7 jul 2009, BOJA 165)
-   - ASIR (GS): Módulo 0371. Fundamentos de hardware - FHW (Orden 19 jul 2010, BOJA 158) */
+/**
+ * ============================================================================
+ * js/curriculum-andalucia.js — Normativa curricular (BOJA) y motor de notas
+ * ============================================================================
+ * Mapea los pasos del simulador (`step.id` y `phase.id` definidos en `phases.js`)
+ * a los Resultados de Aprendizaje (RA) y Criterios de Evaluación (CE) oficiales
+ * de Formación Profesional en Andalucía:
+ *  - FP Básica (`fpb`): Módulo 3029 · Montaje y mantenimiento de sistemas y
+ *    componentes informáticos (Orden 8 nov 2016, BOJA 241 · RD 127/2014).
+ *  - SMR (`smr`): Módulo 0221 · Montaje y mantenimiento de equipos - MME
+ *    (Orden 7 jul 2009, BOJA 165 · RD 1691/2007).
+ *  - ASIR (`asir`): Módulo 0371 · Fundamentos de hardware - FHW
+ *    (Orden 19 jul 2010, BOJA 158 · RD 1629/2009).
+ *
+ * API pública (`window.PCSim.Curriculum`):
+ *  - `DATA`: catálogo completo por nivel.
+ *  - `get(levelId)`: devuelve la ficha curricular del nivel (fallback `smr`).
+ *  - `evaluate(levelId, elapsedSec, mistakesLog, hintsLog)`: calcula la nota
+ *    individual de cada CE (0–10) y la calificación global ponderada.
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
+  /**
+   * Estructura por nivel:
+   *  - `scoring`: parámetros de penalización por exceso de tiempo, error y pista.
+   *  - `criteria[]`: lista de CE cuya suma de `weight` debe ser 100.
+   *    Cada CE declara `steps` (lista de `step.id` o identificadores especiales
+   *    como `power_on`) y `phases` (fallback si un evento carece de `stepId`).
+   */
   const CURRICULUM = {
     fpb: {
       levelName: 'FP Básica (Informática y Comunicaciones)',
@@ -13,7 +37,7 @@
       moduleShort: 'Mód. 3029 · Montaje y Mant. de Componentes',
       regulation: 'Orden de 8 de noviembre de 2016 (BOJA núm. 241) · RD 127/2014',
       scoring: {
-        targetSeconds: 720,      // 12 min sin penalización de tiempo
+        targetSeconds: 900,      // 15 min sin penalización de tiempo (9 fases)
         timePenaltyPerMin: 0.25, // -0,25 pts por cada min adicional
         maxTimePenalty: 2.0,
         errorPenalty: 0.8,       // -0,80 pts por error en componentes del criterio
@@ -23,7 +47,7 @@
         {
           code: 'RA1.e',
           title: 'Identificación funcional de componentes hardware para el ensamblado',
-          weight: 15,
+          weight: 10,
           phases: ['psu', 'motherboard', 'storage', 'gpu'],
           steps: ['psu_unit', 'cpu_chip', 'm2_ssd', 'ram_1', 'ram_2', 'thermal_paste', 'cpu_cooler', 'ssd_sata', 'gpu_card']
         },
@@ -44,7 +68,7 @@
         {
           code: 'RA2.c',
           title: 'Ensamblaje seguro de componentes internos (CPU, RAM, M.2, SSD y GPU)',
-          weight: 20,
+          weight: 15,
           phases: ['motherboard', 'storage', 'gpu'],
           steps: ['cpu_chip', 'm2_ssd', 'ram_1', 'ram_2', 'thermal_paste', 'cpu_cooler', 'cpu_fan_cable', 'ssd_sata', 'ssd_screws', 'gpu_card', 'gpu_screw']
         },
@@ -65,9 +89,16 @@
         {
           code: 'RA3.c',
           title: 'Configuración básica de BIOS/UEFI (reloj, arranque USB, seguridad y VT-x)',
-          weight: 15,
+          weight: 10,
           phases: ['uefi'],
           steps: ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization', 'uefi_save']
+        },
+        {
+          code: 'RA3.e',
+          title: 'Instalación guiada de SO-Linux (idioma, red DHCP, disco NVMe, software y cuenta)',
+          weight: 15,
+          phases: ['os_install'],
+          steps: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install']
         }
       ]
     },
@@ -79,7 +110,7 @@
       moduleShort: 'Mód. 0221 · MME (SMR)',
       regulation: 'Orden de 7 de julio de 2009 (BOJA núm. 165) · RD 1691/2007',
       scoring: {
-        targetSeconds: 600,      // 10 min sin penalización de tiempo
+        targetSeconds: 780,      // 13 min sin penalización de tiempo (9 fases)
         timePenaltyPerMin: 0.3,  // -0,30 pts por minuto adicional
         maxTimePenalty: 2.5,
         errorPenalty: 1.1,       // -1,10 pts por error en el criterio
@@ -103,7 +134,7 @@
         {
           code: 'RA2.b',
           title: 'Preparación y montaje de placa base, chapa I/O y fijación en el chasis',
-          weight: 15,
+          weight: 10,
           phases: ['case_mobo'],
           steps: ['io_shield', 'mobo_install', 'mobo_screws']
         },
@@ -124,16 +155,23 @@
         {
           code: 'RA2.e/3.b',
           title: 'Verificación mecánica/eléctrica y conexión de periféricos externos (GPU)',
-          weight: 15,
+          weight: 10,
           phases: ['external'],
           steps: ['side_panel', 'panel_screws', 'ext_display', 'ext_usb', 'ext_ethernet', 'ext_power', 'power_on']
         },
         {
           code: 'RA2.g/1.e',
           title: 'Arranque POST y configuración UEFI/BIOS (reloj, Boot, seguridad y VT-x)',
-          weight: 20,
+          weight: 15,
           phases: ['uefi'],
           steps: ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization', 'uefi_save']
+        },
+        {
+          code: 'RA4.a/c',
+          title: 'Instalación de SO-Linux: particionado manual GPT (EFI, /, swap), red y cuenta',
+          weight: 15,
+          phases: ['os_install'],
+          steps: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install']
         }
       ]
     },
@@ -145,7 +183,7 @@
       moduleShort: 'Mód. 0371 · FHW (ASIR)',
       regulation: 'Orden de 19 de julio de 2010 (BOJA núm. 158) · RD 1629/2009',
       scoring: {
-        targetSeconds: 480,      // 8 min sin penalización de tiempo
+        targetSeconds: 660,      // 11 min sin penalización de tiempo (9 fases)
         timePenaltyPerMin: 0.4,  // -0,40 pts por minuto adicional
         maxTimePenalty: 3.0,
         errorPenalty: 1.35,      // -1,35 pts por error en el criterio
@@ -169,14 +207,14 @@
         {
           code: 'RA1.c',
           title: 'Arquitectura general y conexionado interno (placa, buses y F_PANEL +/−)',
-          weight: 20,
+          weight: 15,
           phases: ['case_mobo', 'internal_cables'],
           steps: ['mobo_install', 'mobo_screws', 'cpu_fan_cable', 'cable_atx24', 'cable_eps8', 'cable_pcie8', 'cable_sata_pwr', 'cable_sata_data', 'cable_sys_fan', 'cable_usb3', 'cable_hd_audio', 'cable_fpanel']
         },
         {
           code: 'RA1.d',
           title: 'Configuración hardware/firmware en UEFI (reloj, seguridad, VT-x e IOMMU)',
-          weight: 20,
+          weight: 15,
           phases: ['uefi'],
           steps: ['uefi_datetime', 'uefi_security', 'uefi_virtualization', 'uefi_save']
         },
@@ -190,9 +228,16 @@
         {
           code: 'RA3.c',
           title: 'Configuración de secuencias de arranque UEFI sin soporte heredado (CSM)',
-          weight: 15,
+          weight: 10,
           phases: ['uefi'],
           steps: ['uefi_boot', 'uefi_save']
+        },
+        {
+          code: 'RA3.d/e',
+          title: 'Implantación de SO-Linux: GPT avanzado (/home), IPv4 estática, OpenSSH y clave',
+          weight: 15,
+          phases: ['os_install'],
+          steps: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install']
         },
         {
           code: 'RA5.c/f',
@@ -205,6 +250,14 @@
     }
   };
 
+  /**
+   * Determina si un evento registrado durante el examen (error o pista) afecta
+   * a un Criterio de Evaluación concreto.
+   * Prioriza coincidencia exacta por `event.stepId` y usa `event.phaseId` solo
+   * como respaldo cuando no existe un `stepId` concreto.
+   * Nota: un mismo `stepId` puede estar listado en más de un CE si evalúa varias
+   * competencias a la vez (p. ej. identificación e instalación).
+   */
   function matchesCriterion(criterion, event) {
     // Coincidencia exacta por stepId cuando esté disponible
     if (event.stepId && criterion.steps && criterion.steps.includes(event.stepId)) {
@@ -217,6 +270,19 @@
     return false;
   }
 
+  /**
+   * Motor de calificación por Criterios de Evaluación.
+   * Fórmula por cada CE:
+   *   nota_CE = clamp(0, 10, 10 - (errores_CE * errorPenalty) - (pistas_CE * hintPenalty) - timePenalty)
+   * Donde `timePenalty = min(maxTimePenalty, (overtimeSec / 60) * timePenaltyPerMin)`.
+   * La nota global final es la media ponderada según `criterion.weight`.
+   *
+   * @param {string} levelId - 'fpb' | 'smr' | 'asir'
+   * @param {number} elapsedSec - Duración total del examen en segundos.
+   * @param {Array<Object>} mistakesLog - Registro cronológico de incidencias.
+   * @param {Array<Object>} hintsLog - Registro cronológico de pistas solicitadas.
+   * @returns {{ curriculum: Object, timePenalty: number, overtimeSec: number, criteriaResults: Array<Object>, finalScore: number }}
+   */
   function evaluateCriteriaResults(levelId, elapsedSec, mistakesLog, hintsLog) {
     const curr = CURRICULUM[levelId] || CURRICULUM.smr;
     const sc = curr.scoring;

@@ -1,0 +1,269 @@
+# Documentación Técnica — Hardware Simulator
+
+> **Propósito de este documento:** servir como referencia técnica viva para cualquier desarrollador humano o agente de IA que necesite comprender, depurar o extender el simulador sin romper contratos internos entre módulos.
+>
+> **Regla de mantenimiento:** cualquier modificación de código, datos curriculares, pasos, vistas, niveles o estilos **debe reflejarse en este archivo (`documentación.md`)** y conllevar una **revisión de `README.md`** para mantenerlo sincronizado.
+
+---
+
+## 1. Visión general y principios técnicos
+
+**Hardware Simulator** es una aplicación web educativa de montaje de un PC de escritorio moderno (ATX), configuración inicial de firmware UEFI/BIOS e instalación de un sistema operativo libre (**SO-Linux 24.04 LTS**) orientada a **FP Básica (Mód. 3029)**, **SMR (Mód. 0221 MME)** y **ASIR (Mód. 0371 FHW)**.
+
+Principios de diseño obligatorios:
+
+- **100 % estático y offline:** HTML5, CSS3 y JavaScript vanilla (ES6+). Sin Node.js, sin bundlers, sin frameworks externos ni CDN. Debe funcionar abriendo `index.html` directamente mediante `file://`, publicado en GitHub Pages o descomprimido en Moodle.
+- **Namespace global único (`window.PCSim`):** en lugar de ES Modules (`import`/`export`, bloqueados por CORS bajo `file://`), cada archivo JavaScript usa un patrón IIFE `(function (global) { ... })(window)` y adjunta sus datos o API al objeto global `window.PCSim`.
+- **Interacción dual:** todas las acciones de montaje soportan tanto **arrastrar y soltar (HTML5 Drag & Drop)** como **clic en componente → clic en destino** (tablets y pizarras digitales).
+- **Sin persistencia externa:** todo el estado vive en memoria durante la sesión (`state` en `js/app.js`).
+
+---
+
+## 2. Estructura del proyecto y orden de carga
+
+```text
+simulador-pc-moderno/
+├── index.html                  # Esqueleto DOM, capas del escenario, modales y carga ordenada de scripts
+├── README.md                   # Guía funcional, despliegue (GitHub Pages / local / Moodle) y tabla de niveles
+├── documentación.md            # Esta documentación técnica detallada para humanos y agentes
+├── css/
+│   └── styles.css              # Todos los estilos (~5.220 líneas): tema Cisco, 16:9, animaciones, conectores/voltajes, UEFI, SO-Linux, Explorar y 3D
+├── js/                         # 13 módulos IIFE (orden de carga ESTRICTO)
+│   ├── config.js               # 1. Niveles (fpb/smr/asir) y vistas (PCSim.LEVELS, PCSim.VIEWS)
+│   ├── curriculum-andalucia.js # 2. Normativa BOJA y motor de notas por CE (PCSim.Curriculum)
+│   ├── audio.js                # 3. Efectos sonoros Web Audio API (PCSim.Audio)
+│   ├── phases.js               # 4. 9 fases, 42 pasos, iconos SVG y ranuras RAM (PCSim.PHASES, CABLE_ICONS, RAM_SLOTS)
+│   ├── cable-connectors.js     # 5. Catálogo, renderizados SVG y ficha eléctrica/señal de 14 conectores + raíles ATX (PCSim.CableConnectors)
+│   ├── learn-details.js        # 6. Fichas ampliadas y ejemplos comerciales del Modo Aprender (PCSim.LEARN_DETAILS)
+│   ├── viewer3d.js             # 7. Motor 3D CSS 360° con 7 modelos multi-pieza (PCSim.Viewer3D)
+│   ├── uefi.js                 # 8. Simulador UEFI/BIOS de Fase 8 (PCSim.UEFI)
+│   ├── os-installer.js         # 9. Simulador de instalación SO-Linux 24.04 LTS de Fase 9 (PCSim.OSInstaller)
+│   ├── explore.js              # 10. Modo Explorar con 12 fichas, hotspots y mini-tests (PCSim.Explore)
+│   ├── pdf-report.js           # 11. Generador binario PDF 1.4 offline con código HWSIM (PCSim.PdfReport)
+│   ├── stage.js                # 12. Motor de renderizado 16:9, capas PNG/SVG y hotspots (PCSim.Stage)
+│   └── app.js                  # 13. Controlador principal, estado global, eventos y ciclo de vida
+└── assets/
+    ├── logo-retro-pc.svg       # Logotipo SVG (cabecera, modal bienvenida y favicon)
+    ├── stages/                 # 3 fondos 16:9 calibrados
+    │   ├── stage_case_interior.jpg
+    │   ├── stage_motherboard_top.jpg
+    │   └── stage_case_rear.jpg
+    └── parts/                  # 17 PNG transparentes de componentes, cables, tornillos y panel lateral
+```
+
+### Grafo de dependencias entre módulos
+
+```text
+config.js ──────────────┐
+curriculum-andalucia.js ├──▶ uefi.js / os-installer.js ────────┐
+audio.js ───────────────┼──▶ viewer3d.js ──▶ explore.js ───────┼──▶ stage.js ──▶ app.js
+phases.js ──────────────┼──▶ cable-connectors.js ──────────────┤
+                        ├──▶ learn-details.js ─────────────────┤
+                        └──▶ pdf-report.js ────────────────────┘
+```
+
+> **Advertencia crítica:** no reordenar las etiquetas `<script>` al final de `index.html`. Por ejemplo, `explore.js` lee `PCSim.CABLE_ICONS.uefi_virt` al evaluarse, por lo que debe cargarse siempre después de `phases.js`.
+
+---
+
+## 3. Arquitectura y flujo de datos
+
+La aplicación sigue un ciclo unidireccional centralizado en `js/app.js`:
+
+```text
+Interacción del usuario (clic, drag & drop, teclado, botón UEFI/Explore/F_PANEL)
+        │
+        ▼
+Handler en app.js (o callback desde stage.js / uefi.js / explore.js)
+        │
+        ▼
+Validación según PCSim.LEVELS[state.levelId] y mutación de `state`
+        │
+        ▼
+renderAll()
+  ├── updateGlobalMetrics()  -> Barra superior (progreso, cronómetro, pistas, incidencias, clases de modo)
+  ├── renderSidebar()        -> Acordeón de 9 fases (Aprender/Examen) o catálogo de 12 fichas (Explorar)
+  ├── renderMat()            -> Alfombrilla Antiestática (tarjetas de pasos o catálogo Explorar)
+  ├── renderLearnPartCard()  -> Tarjeta flotante didáctica (#learn-part-card) en Modo Aprender
+  └── PCSim.Stage.render()   -> Enruta a Explore.render / UEFI.render / OSInstaller.render o vistas 16:9 + hotspots
+```
+
+### Modos de funcionamiento (`state.mode`)
+
+| Modo (`state.mode`) | Clase en `#app-shell` | Comportamiento principal |
+| :--- | :--- | :--- |
+| `'learn'` | *(ninguna)* | Montaje guiado libre. Permite ver instrucciones, usar `💡 Pista` sin penalización, abrir la guía `⚡ Conectores y voltajes`, pulsar `Saltar fase →`, cambiar de fase en cualquier orden, abrir fichas ampliadas (`#learn-part-card` con voltajes/señales en cables) y el Visor 3D. |
+| `'exam'` | `.exam-mode` | Evaluación cronometrada iniciada desde `#exam-start-modal`. Oculta instrucciones y `Saltar fase →`, bloquea fases futuras (`idx > maxReachedPhaseIndex`), reduce/oculta guías de hotspots, registra errores y pistas por `stepId` en `state.exam`, evalúa los Criterios de Evaluación BOJA y habilita la descarga del PDF oficial. |
+| `'explore'` | `.explore-mode` | Sustituye el escenario de montaje por `#explore-layer`. El acordeón lateral y la alfombrilla muestran el catálogo de 12 fichas. La barra de progreso cuenta fichas visitadas (`visitedIds.size / 12`). |
+
+---
+
+## 4. Referencia detallada módulo por módulo
+
+### 4.1 `js/config.js`
+- **`PCSim.LEVELS`**: diccionario con claves `fpb`, `smr`, `asir`. Controla:
+  - Ayudas visuales: `guideMode` (`'full' | 'subtle' | 'hidden'`), `showAlignCue`.
+  - Validaciones técnicas: `requireDualChannel`, `requireGpuVideo`, `requireIoShieldFirst`, `fpanelMode` (`'block' | 'pairs' | 'pins'`), `requirePowerOrder`.
+  - Parámetros UEFI (`level.uefi`): `highlightTargets`, `allowAutoClock`, `requireBootSecondNvme`, `requireCsmDisabled`, `requireTpm`, `requireAdminPass`, `minPassLen`, `requireStrongPass`, `requireIommu`, `clockToleranceMin`.
+  - Parámetros SO-Linux (`level.os`): `showGuides`, `allowGuidedPartition`, `requireNvmeTarget`, `requireSeparateHome`, `minEfiMb`, `minRootGb`, `minSwapGb`, `minHomeGb`, `requireStaticIp`, `requireSshServer`, `requireAdminTools`, `requireThirdPartyUpdates`, `minUserPassLen`, `requireStrongUserPass`, `forbidAutoLogin`.
+  - *Nota:* la propiedad `examPenaltyPerMistake` existe en `PCSim.LEVELS` por compatibilidad histórica, pero el motor actual de calificación de exámenes utiliza los baremos específicos de `PCSim.Curriculum.DATA[levelId].scoring`.
+- **`PCSim.VIEWS`**: metadatos de las 5 vistas (`case_interior`, `motherboard_top`, `case_rear`, `uefi_setup`, `os_install`), incluyendo título del HUD y ruta de imagen de fondo.
+
+### 4.2 `js/curriculum-andalucia.js`
+- **`PCSim.Curriculum.DATA`**: definición curricular oficial BOJA para `fpb` (Mód. 3029), `smr` (Mód. 0221) y `asir` (Mód. 0371). Cada nivel tiene **8 criterios** (incluyendo el criterio de instalación de SO-Linux: `RA3.e` en FPB, `RA4.a/c` en SMR y `RA3.d/e` en ASIR) cuya suma de `weight` es **100**.
+- **`PCSim.Curriculum.get(levelId)`**: obtiene la configuración curricular del nivel (respaldo: `smr`).
+- **`PCSim.Curriculum.evaluate(levelId, elapsedSec, mistakesLog, hintsLog)`**:
+  - Empareja cada error o pista con un criterio mediante `matchesCriterion(criterion, event)`: primero busca coincidencia exacta por `event.stepId` en `criterion.steps` (nota: un mismo `stepId` puede puntuar en más de un criterio si afecta a varias competencias) y usa `event.phaseId` solo si falta `stepId`.
+  - Calcula penalización de tiempo común a todos los CE si `elapsedSec > targetSeconds`:
+    `timePenalty = min(maxTimePenalty, round((overtimeSec / 60) * timePenaltyPerMin, 2))`
+  - Nota de cada CE:
+    `score = clamp(0, 10, round(10 - (errors * errorPenalty) - (hints * hintPenalty) - timePenalty, 2))`
+  - Nota global final: media ponderada por `weight`.
+
+### 4.3 `js/audio.js`
+- **`PCSim.Audio`**: sintetizador sin archivos externos basado en `AudioContext` (inicialización diferida tras el primer gesto del usuario).
+- Métodos: `setEnabled(val)`, `isEnabled()`, `rotate()`, `snap()`, `screw()`, `error()`, `phaseComplete()`, `postBeep()`.
+
+### 4.4 `js/phases.js`
+- **`PCSim.CABLE_ICONS`**: miniaturas SVG vectoriales detalladas (con pines dorados, muescas en L, clips, rieles PWM y mazos de cables) para cables internos y pasos UEFI en la alfombrilla (también reutilizado por `explore.js`).
+- **`PCSim.RAM_SLOTS`**: coordenadas `%` de las 4 ranuras DIMM DDR5 (`A1`, `A2`, `B1`, `B2`) sobre `stage_motherboard_top.jpg`; `A2` y `B2` tienen `dualRecommended: true`.
+- **`PCSim.PHASES`**: array maestro con las **9 fases** y **42 pasos totales** (31 pasos de montaje físico en Fases 1–7 + 5 pasos UEFI en Fase 8 + 6 pasos de instalación SO-Linux en Fase 9):
+
+| Fase | `phase.id` | Vista (`view`) | Pasos (`step.id`) y notas clave |
+| :--- | :--- | :--- | :--- |
+| 1. Fuente de Alimentación | `psu` | `case_interior` | `psu_unit` *(align)*, `psu_screws` *(req: `psu_unit`, sound: `screw`)* |
+| 2. Placa Base | `motherboard` | `motherboard_top` | `cpu_chip` *(align)*, `m2_ssd` *(align)*, `ram_1` *(ramSlotStep, align)*, `ram_2` *(req: `ram_1`, ramSlotStep, align)*, `thermal_paste` *(req: `cpu_chip`)*, `cpu_cooler` *(req: `thermal_paste`, align)*, `cpu_fan_cable` *(req: `cpu_cooler`)* |
+| 3. Montaje en Caja | `case_mobo` | `case_interior` | `io_shield`, `mobo_install` *(align; valida `io_shield` en `app.js`)*, `mobo_screws` *(req: `mobo_install`, sound: `screw`)* |
+| 4. Almacenamiento | `storage` | `case_interior` | `ssd_sata` *(align: 90°)*, `ssd_screws` *(req: `ssd_sata`, sound: `screw`)* |
+| 5. Tarjeta Gráfica | `gpu` | `case_interior` | `gpu_card` *(align)*, `gpu_screw` *(req: `gpu_card`, sound: `screw`)* |
+| 6. Cableado Interno | `internal_cables` | `case_interior` | `cable_atx24`, `cable_eps8`, `cable_pcie8`, `cable_sata_pwr`, `cable_sata_data`, `cable_sys_fan`, `cable_usb3`, `cable_hd_audio`, `cable_fpanel` *(fpanelStep: true)* |
+| 7. Cierre y Cables Externos | `external` | `case_interior` → `case_rear` | `side_panel`, `panel_screws` *(al completarse cambia vista a `case_rear`)*, `ext_display` *(acoplamiento DisplayPort + `trapTarget` HDMI placa)*, `ext_usb`, `ext_ethernet`, `ext_power` *(orden obligatorio en ASIR)* + paso virtual `power_on` (interruptor PSU + botón encender) |
+| 8. Configuración UEFI/BIOS | `uefi` | `uefi_setup` | `uefi_datetime` *(tab `main`)*, `uefi_boot` *(tab `boot`)*, `uefi_security` *(tab `security`)*, `uefi_virtualization` *(tab `advanced`)*, `uefi_save` *(action `save`, req: los 4 anteriores; al guardar pasa a Fase 9)* |
+| 9. Instalación de SO-Linux | `os_install` | `os_install` | `os_locale` *(idioma/teclado/zona)*, `os_network` *(red `enp3s0`)*, `os_software` *(perfil y paquetes)*, `os_partitions` *(particiones GPT)*, `os_account` *(cuenta y hostname)*, `os_install` *(resumen, instalación y reinicio final)* |
+
+### 4.5 `js/cable-connectors.js`
+- **`PCSim.CableConnectors`**: catálogo y generador de renderizados SVG (`viewBox="0 0 220 220"`, centrados en `110,110`) para el paso intermedio de inspección y orientación de cables y para la guía eléctrica/de señal del Modo Aprender.
+- Cubre **14 cables** indexados por `step.id` (clasificados en **5 de alimentación**, **4 de solo información/datos** y **5 mixtos de energía + información/control**):
+  - Fase 2: `cpu_fan_cable`.
+  - Fase 6: `cable_atx24`, `cable_eps8`, `cable_pcie8`, `cable_sata_pwr`, `cable_sata_data`, `cable_sys_fan`, `cable_usb3`, `cable_hd_audio` y `cable_fpanel` *(este último se usa solo en FP Básica cuando `fpanelMode === 'block'`; en SMR y ASIR sigue abriéndose `#fpanel-modal`)*.
+  - Fase 7: `ext_display`, `ext_usb`, `ext_ethernet`, `ext_power`.
+- Cada entrada declara `title`, `socketTitle`, `plugTitle`, `initialAngle`, `correctAngle`, `stepDeg` (`90`), `keyFeature`, `errorHint`, `electrical` (`role`: `'power' | 'data' | 'mixed'`, `roleLabel`, `location`, `pins`, `voltages[]`, `voltageNote`, `dataSignals`, `summary`), `renderSocket()` (conector fijo del equipo con serigrafía real, fondo PCB con pistas/SMD o panel metálico cepillado) y `renderPlug()` (cabezal orientable detallado con gradientes metálicos/plásticos, hilos/fundas traseras, código T568B en RJ-45, botón pulsador en DisplayPort, etc.). Cada invocación genera un prefijo único (`nextUid()`) para `<defs>` SVG, evitando colisiones de IDs cuando coexisten múltiples tarjetas en el DOM.
+- También exporta **`POWER_RAILS`** (resumen didáctico de los 6 raíles de una fuente ATX: `230 V AC`, `+12 V DC`, `+5 V DC`, `+3,3 V DC`, `+5 VSB` y `GND 0 V`).
+- API: `has(stepId)`, `get(stepId)`, `listIds()`, `listAll()` y `POWER_RAILS`. Diseñado de forma modular para refinar o sustituir renderizados individuales sin tocar `app.js`.
+
+### 4.6 `js/learn-details.js`
+- **`PCSim.LEARN_DETAILS`**: diccionario de **31 entradas** indexado por `step.id` (todos los pasos de las Fases 1–7) con `category`, `description`, `examples[]` y opcionalmente `viewer3d` (clave de `PCSim.Viewer3D.MODELS`).
+- Se muestra en `#learn-part-card` solo en Modo Aprender (nunca en Modo Examen ni dentro de la vista UEFI).
+
+### 4.7 `js/viewer3d.js`
+- **`PCSim.Viewer3D`**: motor CSS 3D (`transform-style: preserve-3d`) alojado en `#viewer3d-modal`.
+- Primitivas internas: `createBox()` (prisma de 6 caras con sombreado direccional), `createPlane()`, `createCylinderZ()` (aproximación decagonal) y `createGpuFan()` (rotor animado de 9 aspas SVG).
+- **7 modelos disponibles en `MODELS`:** `mobo`, `cpu`, `ram`, `cooler`, `gpu`, `m2`, `ssd`.
+- API: `hasModel(modelId)`, `open(modelId, extraMeta)` y `close()`. Gestiona arrastre orbital mediante Pointer Events, zoom con rueda/botones, presets (`Isométrica`, `Frontal`, `Trasera / Inferior`, `Cantos / Conectores`), auto-giro con `requestAnimationFrame` y nota contextual dinámica según el ángulo actual (`front`, `back`, `edge`).
+
+### 4.8 `js/uefi.js`
+- **`PCSim.UEFI`**: implementa la Fase 8 en `#uefi-layer`.
+- Estado creado por `createInitialState(levelId)`: reloj en `2020-01-01 00:00` (`clockValidated: false`), orden Boot desordenado (`sata`, `pxe`, `nvme`, `usb`), `csmEnabled` activo en ASIR, `tpmEnabled` inactivo en SMR/ASIR, `secureBoot: false`, `virtCpu: false`, `virtIommu: false`.
+- Validaciones destacadas:
+  - `checkDateTimeMatch(dateStr, timeStr, toleranceMin)`: exige fecha exacta de hoy y hora dentro de ±`toleranceMin` minutos (30 FPB / 15 SMR / 5 ASIR), soportando cruce de medianoche.
+  - Contraseña de administrador: longitud mínima `cfg.minPassLen` (4 SMR / 8 ASIR) y mezcla alfanumérica obligatoria si `cfg.requireStrongPass` (ASIR).
+  - Comunicación con `app.js` mediante callbacks: `onUefiChanged`, `onUefiStepSync(msg)`, `onUefiError(msg, stepId)` y `onUefiSaveAndExit()` (que tras validar arranca la Fase 9 SO-Linux).
+
+### 4.9 `js/os-installer.js`
+- **`PCSim.OSInstaller`**: implementa la Fase 9 en `#os-layer` como un asistente de instalación de **SO-Linux 24.04 LTS** (marca y logotipo neutros) con 6 pantallas: `locale`, `network`, `software`, `partitions`, `account` y `summary`.
+- Reconoce los dos discos montados (`/dev/nvme0n1` 1000 GB y `/dev/sda` 500 GB) con barras gráficas de ocupación y nomenclatura real Linux (`/dev/nvme0n1p1..n` y `/dev/sda1..n`).
+- Niveles progresivos (`PCSim.LEVELS[levelId].os`):
+  - **FP Básica**: guías paso a paso visibles, particionado guiado en NVMe, DHCP, escritorio completo + actualizaciones y clave ≥ 4.
+  - **SMR**: particionado manual GPT obligatorio (`/boot/efi` FAT32 ≥ 300 MB, `/` ext4 ≥ 30 GB, `swap` ≥ 2 GB), DHCP o IPv4 estática válida y clave ≥ 6.
+  - **ASIR**: sin guías FPB, **IPv4 estática obligatoria** con validación de subred CIDR/puerta de enlace/DNS, `OpenSSH Server` + utilidades de red/KVM, particionado GPT avanzado con `/home` separada (≥ 20 GB en NVMe o SATA) y clave robusta ≥ 8 sin auto-login.
+- API: `createInitialState(levelId)`, `evaluateCriteria(os, levelId)`, `applyAutoComplete(os, levelId)`, `buildSummaryText(os, levelId)` y `render(state, callbacks)`.
+
+### 4.10 `js/explore.js`
+- **`PCSim.Explore`**: implementa el Modo Explorar en `#explore-layer`.
+- **`ITEMS`**: 12 fichas (`exp_mobo`, `exp_cpu`, `exp_ram`, `exp_m2`, `exp_cooler`, `exp_psu`, `exp_gpu`, `exp_ssd_sata`, `exp_case`, `exp_rear`, `exp_cables`, `exp_uefi`).
+- Cada ficha incluye `hotspots[]` (`num`, `x%`, `y%`, `title`, `desc`), `specs[][]`, `tips[]`, `quiz` (`q`, `options[]`, `correct`, `explain`) y opcionalmente `viewer3d`, `examples[]`, `isFullScene`, `isUefiDiagram` o `labelGuide` (guía visual de etiqueta DDR5).
+
+### 4.11 `js/pdf-report.js`
+- **`PCSim.PdfReport`**: generador PDF 1.4 puro sin librerías externas.
+- `computeVerificationCode(report)`: calcula `HWSIM-XXXX-XXXX-XXXX` usando dos hashes deterministas de 32 bits (FNV-1a + mezcla multiplicativa) sobre datos del alumno, nota, errores, pistas, duración, notas de cada CE y timestamp ISO.
+- `buildPdfBytes(report)`: construye comandos PDF sobre A4 (`595 × 842 pt`), codificando tildes y signos en `WinAnsiEncoding` mediante escapes octales (`encodePdfString`), calcula los offsets exactos en bytes para la tabla `xref` y devuelve un `Uint8Array`.
+- `download(report)`: genera un `Blob('application/pdf')` y descarga `Examen_PC_<Nombre>_<NIVEL>_<YYYY-MM-DD>.pdf`.
+
+### 4.12 `js/stage.js`
+- **`PCSim.Stage`**: gestiona `#stage-viewport` y las 3 capas del lienzo 16:9 (`#installed-layer`, `#svg-layer`, `#hotspot-layer`).
+- **Regla fundamental de coordenadas:**
+  - Piezas instaladas, tornillos y hotspots: **porcentajes (`0..100%`)** relativos a `#stage-canvas`.
+  - Cables SVG y conectores (`drawCable`, `drawPlugHead`, interruptor PSU): **unidades del `viewBox="0 0 1280 720"`**. Conversión rápida: `svgX = pctX * 12.8`, `svgY = pctY * 7.2`.
+- Animaciones activadas cuando `state.justInstalledStepId === step.id` (ventana de 1.750 ms):
+  - `cpu_chip`: caída de CPU + cierre de tapa metálica (`load plate`) + cierre de palanca.
+  - Tornillos (`addScrewBatch`): aparición escalonada + pulso + destornillador animado en los 4 primeros.
+  - Cables (`drawCable` con `animate: true`): animación `stroke-dashoffset` de origen a destino.
+- En `renderHotspots()`: solo genera hotspots para pasos **pendientes y desbloqueados** en la vista actual para evitar que zonas bloqueadas intercepten clics de pasos anteriores. En Modo Examen reduce `guideMode` a `'subtle'` (FPB) o `'hidden'` (SMR/ASIR).
+- **Elementos vectoriales/CSS refinados en el escenario:**
+  - `drawPlugHead()`: cabezales enchufados con sombra de contacto, bisel superior y pestaña/clip de retención.
+  - Perfil lateral de GPU instalada (`.gpu-installed-side`): soporte metálico trasero, backplate, aletas de aluminio del disipador, heatpipe de cobre, indicador LED y conector hembra PCIe de 8 cavidades.
+  - Módulos RAM vistos desde arriba (`.ram-top-stick`): disipador anodizado azul con ranuras de aletas y barra difusora superior.
+  - Chapa trasera I/O (`.io-shield-installed`) e interruptor basculante trasero PSU (`0 / I`) con relieve e iluminación de estado.
+
+### 4.13 `js/app.js`
+- Controlador central. Mantiene `state`, enlaza todos los eventos DOM en `initEvents()` y coordina los sub-flujos complejos:
+  - **Cadena de validación (`handleTargetInteract`)**: trampa HDMI placa → ranura RAM / Dual Channel → coincidencia destino-pieza → Chapa I/O antes de placa → orden de cable AC (ASIR) → desvío a modal `F_PANEL` (SMR/ASIR) → desvío a modal de acoplamiento de conectores de cables (`openCableAlignModal`) → desvío a ruleta de rotación (`openAlignWidget`) → `completeStep()`.
+  - **Modal de acoplamiento de cables (`#cable-align-modal`)**: muestra cara a cara el conector fijo del equipo y el cabezal girable del cable (`state.pendingCableAlign`). En Modo Aprender muestra también la franja eléctrica/señal (`#cable-align-electrical`) y con `showAlignCue: true` (FP Básica) resalta en verde la orientación correcta; en SMR/ASIR y Modo Examen exige inspeccionar las guías físicas sin chivato (y en Examen oculta toda información de ayuda) y registra errores en `recordMistake(..., step.id)` bajo el CE BOJA del cable.
+  - **Guía de conectores, voltajes y señales (`#connectors-guide-modal`, solo Modo Aprender)**: accesible desde `#btn-connectors-guide` en el HUD superior y desde `#learn-part-card` (`#lpc-electrical` al seleccionar cualquier cable). Muestra los raíles ATX (`POWER_RAILS`) y la cuadrícula filtrable (`Todos`, `Alimentación`, `Solo información`, `Mixtos`) con las miniaturas SVG de conector y cabezal, voltajes y señales de datos/control.
+  - **Modal zoom `F_PANEL`**: modo `'pairs'` (4 bloques dobles en SMR) y modo `'pins'` (pines individuales 1–8 con polaridad `+/−` en ASIR; pines 9 NC y 10 KEY bloqueados).
+  - **Avance automático de fases**: al completar cualquier fase 1..6, espera 1.200 ms (1.550 ms si terminó con tornillos) y pasa a la siguiente fase. La Fase 7 espera a que el alumno active el interruptor PSU (`0 → I`) y pulse `Encender PC` para pasar a la Fase 8 UEFI.
+  - **Atajos de teclado**:
+    - `Escape`: cierra `#connectors-guide-modal`, `#viewer3d-modal`, el modal de acoplamiento de cables (`#cable-align-modal`) o la ruleta de alineación.
+    - `F10`: guarda y valida UEFI cuando `state.currentView === 'uefi_setup'`.
+    - `ArrowLeft`, `ArrowRight`, `R`, `Enter`: controlan tanto el modal de acoplamiento de cables (`state.pendingCableAlign`) como la ruleta de rotación (`state.pendingAlign`).
+
+### 4.14 `index.html` y `css/styles.css`
+- **IDs DOM críticos acoplados a JS:** `#difficulty-modal`, `#app-shell`, `#accordion-container`, `#stage-viewport`, `#stage-canvas`, `#stage-bg-img`, `#installed-layer`, `#svg-layer`, `#hotspot-layer`, `#uefi-layer`, `#os-layer`, `#explore-layer`, `#learn-part-card`, `#align-widget`, `#feedback-toast`, `#mat-tray`, `#btn-connectors-guide`, `#connectors-guide-modal`, `#cable-align-modal`, `#fpanel-modal`, `#exam-start-modal`, `#post-modal`, `#viewer3d-modal`, `#help-modal`.
+- **Elemento heredado:** `#roadmap-modal` en `index.html` no es invocado actualmente por ningún script (procede de una versión anterior previa a implementar Examen y Explorar). Puede eliminarse en una futura limpieza si no se prevé reutilizarlo.
+- **Arquitectura CSS (`css/styles.css`):** define variables de color en `:root`, mantiene el lienzo en `aspect-ratio: 16 / 9`, aplica overrides temáticos mediante `.app-shell.exam-mode` y `.app-shell.explore-mode`, e incluye media queries responsive y estilos dedicados para UEFI, tabla de criterios `.ce-table`, Explorar y el Visor 3D.
+
+---
+
+## 5. Guías rápidas de modificación (para humanos y agentes)
+
+### 5.1 Añadir o modificar un paso/componente de montaje
+Un `step.id` enlaza **4 archivos** (5 si es un cable con vista de cabezal y conector); asegúrate de actualizarlos todos de forma coherente:
+1. **`js/phases.js`**: añade o edita el objeto dentro de `PCSim.PHASES[i].steps` (`id`, `label`, `shortLabel`, `img`/`svgIcon`, `requires`, `target`, `align`, `successMsg`).
+2. **`js/cable-connectors.js`** *(si es un cable)*: añade o refina su entrada en `CONNECTORS[step.id]` (`renderSocket`, `renderPlug`, ángulos y texto de guía mecánica).
+3. **`js/stage.js`**: añade el bloque `if (done.has('<step.id>'))` en la vista correspondiente (`renderMotherboardView`, `renderCaseInteriorView` o `renderCaseRearView`) para dibujar el componente, tornillos o cable SVG cuando se complete.
+4. **`js/learn-details.js`**: añade la entrada `PCSim.LEARN_DETAILS['<step.id>']` con descripción, ejemplos modernos y `viewer3d` (si aplica).
+5. **`js/curriculum-andalucia.js`**: añade el nuevo `step.id` al array `steps` del Criterio o Criterios de Evaluación correspondientes en `fpb`, `smr` y `asir` para que sus errores y pistas puntúen en Modo Examen.
+
+### 5.2 Modificar dificultad o reglas de un nivel (`fpb`, `smr`, `asir`)
+- Edita `PCSim.LEVELS[levelId]` en **`js/config.js`** (guías, Dual Channel, vídeo GPU, chapa I/O, modo `F_PANEL`, orden AC y requisitos `uefi`).
+- Si cambias textos visibles de las tarjetas de bienvenida o ayuda, actualiza también **`index.html`** (`#level-selector` y `#help-modal`) y la tabla comparativa en **`README.md`**.
+
+### 5.3 Ajustar criterios de evaluación, pesos o penalizaciones BOJA
+- Edita **`js/curriculum-andalucia.js`** (`CURRICULUM[levelId].scoring` y `CURRICULUM[levelId].criteria`).
+- **Invariante obligatorio:** la suma de `weight` de todos los criterios de un mismo nivel debe ser exactamente **100**.
+- Revisa el resumen en **`README.md`** (tabla de niveles) si cambian el número de CE, el tiempo objetivo o las penalizaciones.
+
+### 5.4 Añadir un nuevo modelo al Visor 3D
+1. En **`js/viewer3d.js`**: crea la función constructora `build<Nombre>3D(root)` usando `createBox`, `createPlane`, `createCylinderZ`, etc., y regístrala en `MODELS['<modelId>']` con `title`, `subtitle`, `defaultRot`, `edgeRot`, `sideLabels` y `build`.
+2. En **`js/learn-details.js`**: añade `viewer3d: '<modelId>'` en los pasos correspondientes.
+3. En **`js/explore.js`**: añade `viewer3d: '<modelId>'` en la ficha correspondiente de `EXPLORE_ITEMS`.
+4. Actualiza el listado de componentes 3D en **`README.md`** y en la sección 4.7 de este archivo.
+
+### 5.5 Añadir o editar una ficha del Modo Explorar
+- Edita `EXPLORE_ITEMS` en **`js/explore.js`**.
+- El contador en la barra lateral (`tag-mode-explore`) se actualiza dinámicamente en `app.js` con `PCSim.Explore.ITEMS.length`, pero conviene actualizar el texto inicial estático en **`index.html`** (`<span class="mode-tag" id="tag-mode-explore">12 fichas</span>`) y el número en **`README.md`**.
+
+### 5.6 Invalidación de caché (GitHub Pages / Moodle)
+- Los scripts en **`index.html`** y algunos assets actualizados en **`js/phases.js` / `js/explore.js` / `js/stage.js`** llevan query strings de versión (`?v=2`, `?v=3`). Al publicar cambios importantes en CSS/JS/imágenes en GitHub Pages, incrementa el número `?v=` para evitar que los navegadores del aula sirvan versiones cacheadas.
+
+---
+
+## 6. Verificación recomendada tras cualquier cambio
+
+Al ser un proyecto sin compilación, tras modificar código se recomienda:
+1. Comprobar sintaxis JavaScript de todos los archivos `js/*.js` (por ejemplo con `node --check` si Node.js está disponible).
+2. Abrir `index.html` en el navegador (tanto por `file://` como por servidor local si se desea) y verificar sin errores en la consola:
+   - Flujo completo de las 8 fases en **Aprender** (incluyendo ruleta, `F_PANEL`, salto de fase y Visor 3D).
+   - Flujo en **Examen**: modal inicial, registro de al menos un error y una pista, tabla de CE en el modal POST y descarga/apertura del **PDF**.
+   - **Modo Explorar**: navegación de fichas, hotspots, rotación/zoom, mini-test y botón 3D.
+3. Actualizar **`documentación.md`** (y comentarios en el código modificado) y revisar **`README.md`**.

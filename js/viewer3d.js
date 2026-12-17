@@ -1,17 +1,39 @@
-/* Visor 3D Interactivo 360° Multi-Pieza (Geometría 3D compuesta con volúmenes reales,
-   relieves, conectores físicos y sombreado direccional — 100% offline sin CDN)
-   Componentes: Placa Base ATX, CPU, Memoria RAM DDR5, Tarjeta Gráfica GPU, SSD M.2 NVMe y SSD/HDD SATA 2.5" */
+/**
+ * ============================================================================
+ * js/viewer3d.js — Motor 3D interactivo 360° en CSS 3D puro (100% offline)
+ * ============================================================================
+ * Construye maquetas tridimensionales compuestas por múltiples volúmenes
+ * (`preserve-3d`) con sombreado direccional por cara, texturas SVG generadas
+ * dinámicamente en data-URI y control orbital por puntero (ratón/táctil) + zoom.
+ *
+ * Catálogo de los 7 modelos 3D (`PCSim.Viewer3D.MODELS`):
+ *  - `mobo`: Placa Base ATX (PCB + I/O, VRM, Socket LGA, 4×DDR5, PCIe, Chipset, CMOS, backplate).
+ *  - `cpu`: Procesador LGA (sustrato, doble escalón IHS, contactos dorados y SMD traseros).
+ *  - `ram`: Memoria RAM DDR5 (PCB, 288 contactos con muesca física, disipador y etiqueta).
+ *  - `cooler`: Disipador CPU (aletas, 4 heatpipes cobre, base cobre, ventilador PWM 9 aspas).
+ *  - `gpu`: Tarjeta Gráfica (radiador, heatpipes, shroud, 2 ventiladores, backplate, bracket L).
+ *  - `m2`: SSD M.2 NVMe 2280 (PCB, M-Key físico, controlador metálico, DRAM, 2×NAND).
+ *  - `ssd`: SSD SATA 2.5" (carcasa aluminio, tornillos Torx, roscas M3, conectores SATA en L).
+ *
+ * API pública (`window.PCSim.Viewer3D`):
+ *  - `MODELS`, `hasModel(modelId)`, `open(modelId, extraMeta)`, `close()`.
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
+  /** Convierte un string SVG en `url("data:image/svg+xml;utf8,...")` para fondos CSS. */
   function svgUri(svg) {
     return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
   }
 
   /* ================= PRIMITIVAS DE GEOMETRÍA 3D COMPUESTA ================= */
 
-  /* Crea un bloque 3D (prisma) en coordenadas locales (x, y, z = centro del bloque)
-     con sombreado direccional automático por cara */
+  /**
+   * Crea un prisma rectangular 3D (6 caras CSS `preserve-3d`) centrado en `(x, y, z)`
+   * con dimensiones `(w, h, d)` en píxeles y sombreado direccional automático por cara.
+   * Acepta colores, texturas SVG (`*BgImg`), imágenes (`frontImg`/`backImg`) o HTML interno.
+   */
   function createBox(parent, opts) {
     const {
       x = 0, y = 0, z = 0,
@@ -353,7 +375,7 @@
     </svg>`);
   }
 
-  /* ================= CONSTRUCTORES DE LOS 6 MODELOS 3D DETALLADOS ================= */
+  /* ================= CONSTRUCTORES DE LOS 7 MODELOS 3D DETALLADOS ================= */
 
   /* 1. PROCESADOR (CPU) — Sustrato escalonado + IHS elevado con bisel + SMD 3D inferiores */
   function buildCpu3D(root) {
@@ -915,7 +937,7 @@
     }
   };
 
-  /* ================= CONTROLADOR DEL VISOR 3D ================= */
+  /* ================= CONTROLADOR ORBITAL DEL VISOR 3D ================= */
   let currentModel = null;
   let rotX = -20;
   let rotY = 25;
@@ -926,6 +948,11 @@
   let autoSpin = false;
   let rafId = null;
 
+  /**
+   * Aplica la transformación CSS 3D actual (`scale`, `rotateX`, `rotateY`) al contenedor
+   * `#viewer3d-object`, actualiza la insignia de ángulos y deduce qué cara está viendo
+   * el usuario (`front`, `back` o `edge`) para mostrar la nota didáctica contextual.
+   */
   function updateTransform() {
     const obj = document.getElementById('viewer3d-object');
     if (!obj || !currentModel) return;
@@ -950,6 +977,7 @@
     }
   }
 
+  /** Bucle `requestAnimationFrame` para el giro continuo en el eje Y. */
   function tickAutoSpin() {
     if (!autoSpin) return;
     rotY = (rotY + 0.65) % 360;
@@ -957,6 +985,7 @@
     rafId = requestAnimationFrame(tickAutoSpin);
   }
 
+  /** Detiene la rotación automática y libera el `requestAnimationFrame` activo. */
   function stopAutoSpin() {
     autoSpin = false;
     if (rafId) {
@@ -967,6 +996,10 @@
     if (btn) btn.classList.remove('active');
   }
 
+  /**
+   * Registra los listeners del visor una única vez (protegido con `arena.dataset.bound`):
+   * arrastre orbital Pointer Events (ratón/táctil), rueda de zoom y botones de vistas predefinidas.
+   */
   function bindOnce() {
     const arena = document.getElementById('viewer3d-arena');
     if (!arena || arena.dataset.bound) return;
@@ -1038,6 +1071,7 @@
     });
   }
 
+  /** API pública del Visor 3D consumida por `app.js` (Modo Aprender) y `explore.js` (Modo Explorar). */
   PCSim.Viewer3D = {
     MODELS,
 

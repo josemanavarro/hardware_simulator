@@ -1,7 +1,28 @@
-/* Módulo interactivo Fase 8: Configuración UEFI / BIOS */
+/**
+ * ============================================================================
+ * js/uefi.js — Simulador interactivo de UEFI / BIOS (Fase 8)
+ * ============================================================================
+ * Renderiza y gestiona la interfaz de firmware UEFI dentro de `#uefi-layer`
+ * con 4 pestañas (`Main`, `Advanced`, `Security`, `Boot`), panel lateral de
+ * ayuda técnica contextual y validación dependiente del nivel formativo
+ * (`PCSim.LEVELS[levelId].uefi`).
+ *
+ * API pública (`window.PCSim.UEFI`):
+ *  - `createInitialState(levelId)`: crea el estado inicial de la UEFI (reloj
+ *    desconfigurado en 2020-01-01, orden de arranque incorrecto, seguridad/VM
+ *    desactivadas según nivel).
+ *  - `evaluateCriteria(uefi, levelId)`: evalúa los 4 bloques de objetivos
+ *    (`datetimeOk`, `bootOk`, `securityOk`, `virtOk`) y su desglose detallado.
+ *  - `applyAutoComplete(uefi, levelId)`: rellena todos los parámetros válidos
+ *    al pulsar "Saltar fase" en Modo Aprender.
+ *  - `render(state, callbacks)` / `bindEvents(...)`: renderizado y delegación
+ *    de eventos comunicándose con `js/app.js` vía callbacks.
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
+  /** Secuencia de arranque inicial (desordenada a propósito para la práctica). */
   const DEFAULT_BOOT_ORDER = [
     { id: 'sata', label: 'SATA6G_1: SSD SATA 2.5" 500 GB', tag: 'SATA' },
     { id: 'pxe', label: 'Network: Realtek PXE IPv4 LAN', tag: 'PXE' },
@@ -9,6 +30,7 @@
     { id: 'usb', label: 'UEFI USB: Pendrive Instalador SO', tag: 'USB' }
   ];
 
+  /** Genera un estado UEFI limpio adaptado a las exigencias del nivel actual. */
   function createInitialUefiState(levelId) {
     const cfg = PCSim.LEVELS[levelId].uefi;
     return {
@@ -46,6 +68,11 @@
     return `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
   }
 
+  /**
+   * Comprueba que la fecha introducida coincida con la fecha real del equipo y
+   * que la hora esté dentro de la tolerancia en minutos del nivel (`clockToleranceMin`),
+   * manejando correctamente el cruce de medianoche (`1440 - diff`).
+   */
   function checkDateTimeMatch(dateStr, timeStr, toleranceMin) {
     if (!dateStr || !timeStr) return { ok: false, reason: 'Introduce una fecha y hora válidas.' };
     const now = new Date();
@@ -70,6 +97,11 @@
     return { ok: true };
   }
 
+  /**
+   * Evalúa los 4 bloques de la Fase 8 frente a la configuración `PCSim.LEVELS[levelId].uefi`.
+   * Consumido tanto por `render()` (checklist visual) como por `app.js` (`syncUefiSteps`
+   * y `handleUefiSaveAndExit`).
+   */
   function evaluateCriteria(uefi, levelId) {
     const cfg = PCSim.LEVELS[levelId].uefi;
 
@@ -98,10 +130,12 @@
     };
   }
 
+  /** API pública del simulador UEFI / BIOS. */
   PCSim.UEFI = {
     createInitialState: createInitialUefiState,
     evaluateCriteria,
 
+    /** Autocompleta todos los ajustes válidos (solo usado por "Saltar fase" en Aprender). */
     applyAutoComplete(uefi, levelId) {
       uefi.dateValue = getTodayDateStr();
       uefi.timeValue = getNowTimeStr();
@@ -122,6 +156,10 @@
       }
     },
 
+    /**
+     * Renderiza la pantalla completa UEFI en `#uefi-layer` cuando `state.currentView === 'uefi_setup'`.
+     * En Modo Examen desactiva los resaltados guía y el botón de sincronización automática de reloj.
+     */
     render(state, callbacks) {
       const container = document.getElementById('uefi-layer');
       if (state.currentView !== 'uefi_setup') {
@@ -334,6 +372,7 @@
       this.bindEvents(container, state, callbacks);
     },
 
+    /** Vincula los eventos DOM de pestañas, reloj, toggles, contraseña, orden Boot y F10. */
     bindEvents(container, state, callbacks) {
       const uefi = state.uefi;
 

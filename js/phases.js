@@ -1,28 +1,171 @@
-/* Definición completa de las 7 fases modernas de montaje de PC */
+/**
+ * ============================================================================
+ * js/phases.js — Definición de las 9 fases del simulador y sus pasos
+ * ============================================================================
+ * Declara el modelo declarativo de todo el flujo de montaje y configuración:
+ *  - `PCSim.CABLE_ICONS`: miniaturas SVG en línea para cables internos,
+ *    accesos rápidos UEFI y pasos del instalador SO-Linux en la Alfombrilla.
+ *  - `PCSim.PHASES`: array ordenado de las 9 fases (1. PSU, 2. Placa Base,
+ *    3. Montaje en Caja, 4. Almacenamiento, 5. GPU, 6. Cableado Interno,
+ *    7. Cierre y Cables Externos, 8. Configuración UEFI/BIOS,
+ *    9. Instalación de SO-Linux).
+ *  - `PCSim.RAM_SLOTS`: geometría exacta de las 4 ranuras DIMM DDR5 (A1, A2,
+ *    B1, B2) sobre el escenario `stage_motherboard_top.jpg`.
+ *
+ * Esquema de cada paso (`step`):
+ *  - `id`: identificador único enlazado con `learn-details.js`, `stage.js` y `curriculum-andalucia.js`.
+ *  - `requires`: lista de `step.id` previos que deben completarse para desbloquearlo.
+ *  - `target`: `{ x, y, w, h, label }` en porcentajes sobre el lienzo 16:9.
+ *  - `trapTarget` [opcional]: zona trampa didáctica (p. ej. HDMI placa en Fase 7).
+ *  - `align` [opcional]: configura la ruleta de rotación (`initialAngle`, `correctAngle`, `stepDeg`).
+ *  - `ramSlotStep` / `fpanelStep` / `subView` / `uefiTab` / `uefiAction`: banderas de lógica especial.
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
-  /* Iconos SVG limpios para cables internos en la alfombrilla */
+  /** Iconos SVG vectoriales detallados usados en la alfombrilla (Fase 2, Fase 6 y Fase 8). */
   const CABLE_ICONS = {
-    eps8: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M8 38 C16 14, 34 12, 44 20" stroke="#1e293b" stroke-width="6" fill="none" stroke-linecap="round"/><rect x="38" y="14" width="18" height="16" rx="2" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/><g fill="#facc15"><rect x="41" y="17" width="2.5" height="4"/><rect x="45" y="17" width="2.5" height="4"/><rect x="49" y="17" width="2.5" height="4"/><rect x="41" y="23" width="2.5" height="4"/><rect x="45" y="23" width="2.5" height="4"/><rect x="49" y="23" width="2.5" height="4"/></g><text x="32" y="45" font-size="8" font-weight="bold" fill="#334155" text-anchor="middle">EPS 4+4</text></svg>`,
-    pcie8: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M10 38 C18 22, 30 22, 42 22" stroke="#1e293b" stroke-width="6" fill="none" stroke-linecap="round"/><rect x="38" y="13" width="18" height="17" rx="2" fill="#0f172a" stroke="#0ea5e9" stroke-width="1.5"/><text x="47" y="24" font-size="6.5" font-weight="bold" fill="#7dd3fc" text-anchor="middle">PCIe</text><text x="32" y="45" font-size="8" font-weight="bold" fill="#334155" text-anchor="middle">GPU 6+2</text></svg>`,
-    sata_pwr: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M8 24 L32 24" stroke="#1e293b" stroke-width="5" stroke-linecap="round"/><path d="M30 14 L54 14 L54 32 L30 32 Z" fill="#0f172a" stroke="#94a3b8" stroke-width="1.5"/><path d="M36 20 L49 20 L49 26 L44 26 L44 23 L36 23 Z" fill="#f59e0b"/><text x="32" y="44" font-size="7.5" font-weight="bold" fill="#334155" text-anchor="middle">SATA PWR</text></svg>`,
-    sata_data: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M10 34 C14 14, 46 14, 52 30" stroke="#dc2626" stroke-width="5" fill="none" stroke-linecap="round"/><rect x="6" y="28" width="10" height="10" rx="1.5" fill="#111827"/><rect x="46" y="25" width="10" height="10" rx="1.5" fill="#111827"/><text x="32" y="45" font-size="7.5" font-weight="bold" fill="#334155" text-anchor="middle">SATA DATOS</text></svg>`,
-    sys_fan: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M10 34 C20 26, 26 20, 38 20" stroke="#334155" stroke-width="3.5" fill="none"/><rect x="36" y="13" width="16" height="14" rx="2" fill="#0f172a" stroke="#94a3b8" stroke-width="1.5"/><circle cx="40" cy="20" r="1.5" fill="#e2e8f0"/><circle cx="44" cy="20" r="1.5" fill="#e2e8f0"/><circle cx="48" cy="20" r="1.5" fill="#e2e8f0"/><text x="32" y="44" font-size="7.5" font-weight="bold" fill="#334155" text-anchor="middle">SYS_FAN</text></svg>`,
-    usb3: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M10 34 C18 20, 28 20, 36 20" stroke="#1e3a8a" stroke-width="6" fill="none" stroke-linecap="round"/><rect x="34" y="12" width="20" height="17" rx="2" fill="#1d4ed8" stroke="#93c5fd" stroke-width="1.5"/><text x="44" y="23" font-size="6.5" font-weight="bold" fill="#ffffff" text-anchor="middle">USB3</text><text x="32" y="44" font-size="7.5" font-weight="bold" fill="#334155" text-anchor="middle">USB 3.0</text></svg>`,
-    hd_audio: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M10 34 C18 22, 28 22, 36 22" stroke="#334155" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="35" y="13" width="19" height="16" rx="2" fill="#111827" stroke="#22c55e" stroke-width="1.5"/><text x="44.5" y="23" font-size="5.5" font-weight="bold" fill="#86efac" text-anchor="middle">AUDIO</text><text x="32" y="44" font-size="7.5" font-weight="bold" fill="#334155" text-anchor="middle">HD_AUDIO</text></svg>`,
-    fpanel: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M10 36 L26 22 M14 38 L32 22 M20 38 L38 22 M26 38 L44 22" stroke="#475569" stroke-width="2.5"/><rect x="24" y="12" width="9" height="12" rx="1" fill="#16a34a"/><rect x="34" y="12" width="9" height="12" rx="1" fill="#dc2626"/><rect x="44" y="12" width="9" height="12" rx="1" fill="#2563eb"/><text x="32" y="45" font-size="7.5" font-weight="bold" fill="#334155" text-anchor="middle">F_PANEL</text></svg>`,
-    cpu_fan: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M10 32 C22 30, 28 20, 38 20" stroke="#0f172a" stroke-width="3.5" fill="none"/><rect x="36" y="13" width="18" height="14" rx="2" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/><text x="45" y="22" font-size="6" font-weight="bold" fill="#7dd3fc" text-anchor="middle">4-PIN</text><text x="32" y="44" font-size="7.5" font-weight="bold" fill="#334155" text-anchor="middle">CPU_FAN</text></svg>`,
+    eps8: `<svg class="cable-svg-icon" viewBox="0 0 64 48">
+      <path d="M6 39 C13 18, 25 14, 37 19" stroke="#0f172a" stroke-width="7.5" fill="none" stroke-linecap="round"/>
+      <path d="M6 39 C13 18, 25 14, 37 19" stroke="#eab308" stroke-width="2" stroke-dasharray="4 4" fill="none" stroke-linecap="round"/>
+      <rect x="43" y="8" width="11" height="5" rx="1.2" fill="#f59e0b" stroke="#92400e" stroke-width="1"/>
+      <rect x="35" y="12" width="24" height="19" rx="2.5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.4"/>
+      <rect x="37" y="14" width="20" height="15" rx="1.5" fill="#090d14"/>
+      <line x1="47" y1="12" x2="47" y2="31" stroke="#f59e0b" stroke-width="1" stroke-dasharray="2 1.5"/>
+      <g fill="#facc15" stroke="#854d0e" stroke-width="0.4">
+        <rect x="38.5" y="15.5" width="3.2" height="5" rx="0.6"/><rect x="42.8" y="15.5" width="3.2" height="5" rx="0.6"/>
+        <rect x="48.2" y="15.5" width="3.2" height="5" rx="0.6"/><rect x="52.5" y="15.5" width="3.2" height="5" rx="0.6"/>
+        <rect x="38.5" y="22.5" width="3.2" height="5" rx="0.6"/><rect x="42.8" y="22.5" width="3.2" height="5" rx="0.6"/>
+        <rect x="48.2" y="22.5" width="3.2" height="5" rx="0.6"/><rect x="52.5" y="22.5" width="3.2" height="5" rx="0.6"/>
+      </g>
+      <text x="32" y="45" font-size="7.5" font-weight="800" fill="#1e293b" text-anchor="middle">EPS 4+4</text>
+    </svg>`,
+    pcie8: `<svg class="cable-svg-icon" viewBox="0 0 64 48">
+      <path d="M6 38 C14 23, 24 21, 36 21" stroke="#0f172a" stroke-width="7.5" fill="none" stroke-linecap="round"/>
+      <path d="M6 38 C14 23, 24 21, 36 21" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="4 4" fill="none" stroke-linecap="round"/>
+      <rect x="39" y="8" width="11" height="5" rx="1.2" fill="#0ea5e9" stroke="#0369a1" stroke-width="1"/>
+      <rect x="34" y="12" width="25" height="19" rx="2.5" fill="#1e293b" stroke="#38bdf8" stroke-width="1.4"/>
+      <rect x="36" y="14" width="21" height="15" rx="1.5" fill="#090d14"/>
+      <line x1="51.5" y1="12" x2="51.5" y2="31" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+      <g fill="#facc15">
+        <rect x="38" y="16" width="2.8" height="4.5" rx="0.5"/><rect x="42.2" y="16" width="2.8" height="4.5" rx="0.5"/><rect x="46.4" y="16" width="2.8" height="4.5" rx="0.5"/>
+        <rect x="38" y="22.5" width="2.8" height="4.5" rx="0.5"/><rect x="42.2" y="22.5" width="2.8" height="4.5" rx="0.5"/><rect x="46.4" y="22.5" width="2.8" height="4.5" rx="0.5"/>
+        <rect x="53" y="16" width="2.8" height="4.5" rx="0.5"/><rect x="53" y="22.5" width="2.8" height="4.5" rx="0.5"/>
+      </g>
+      <text x="32" y="45" font-size="7.5" font-weight="800" fill="#1e293b" text-anchor="middle">GPU 6+2</text>
+    </svg>`,
+    sata_pwr: `<svg class="cable-svg-icon" viewBox="0 0 64 48">
+      <g stroke-width="2" stroke-linecap="round">
+        <line x1="6" y1="17" x2="26" y2="17" stroke="#f97316"/>
+        <line x1="6" y1="20.5" x2="26" y2="20.5" stroke="#1e293b"/>
+        <line x1="6" y1="24" x2="26" y2="24" stroke="#ef4444"/>
+        <line x1="6" y1="27.5" x2="26" y2="27.5" stroke="#1e293b"/>
+        <line x1="6" y1="31" x2="26" y2="31" stroke="#eab308"/>
+      </g>
+      <rect x="24" y="12" width="35" height="22" rx="3" fill="#1e293b" stroke="#94a3b8" stroke-width="1.4"/>
+      <path d="M29 17 H55 V24 H34 V29 H29 Z" fill="#090d14" stroke="#f59e0b" stroke-width="1.2" stroke-linejoin="round"/>
+      <g fill="#facc15">
+        <rect x="36" y="19.5" width="2" height="3"/><rect x="39.5" y="19.5" width="2" height="3"/><rect x="43" y="19.5" width="2" height="3"/>
+        <rect x="46.5" y="19.5" width="2" height="3"/><rect x="50" y="19.5" width="2" height="3"/>
+      </g>
+      <text x="32" y="45" font-size="7.3" font-weight="800" fill="#1e293b" text-anchor="middle">SATA PWR</text>
+    </svg>`,
+    sata_data: `<svg class="cable-svg-icon" viewBox="0 0 64 48">
+      <path d="M12 31 C15 11, 47 11, 52 29" stroke="#991b1b" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <path d="M12 31 C15 11, 47 11, 52 29" stroke="#ef4444" stroke-width="4.2" fill="none" stroke-linecap="round"/>
+      <rect x="5" y="25" width="13" height="12" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
+      <rect x="8.5" y="23" width="6" height="3" rx="0.8" fill="#cbd5e1"/>
+      <rect x="45" y="23" width="13" height="12" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
+      <rect x="48.5" y="21" width="6" height="3" rx="0.8" fill="#cbd5e1"/>
+      <path d="M47.5 27 H55.5 V30 H49.5 V32 H47.5 Z" fill="#facc15"/>
+      <text x="32" y="45" font-size="7.3" font-weight="800" fill="#1e293b" text-anchor="middle">SATA DATOS</text>
+    </svg>`,
+    sys_fan: `<svg class="cable-svg-icon" viewBox="0 0 64 48">
+      <path d="M7 35 C16 32, 22 21, 34 21" stroke="#1e293b" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <path d="M7 35 C16 32, 22 21, 34 21" stroke="#a855f7" stroke-width="1.3" stroke-dasharray="3 3" fill="none"/>
+      <rect x="36" y="10" width="3" height="6" rx="0.8" fill="#475569" stroke="#c084fc" stroke-width="0.8"/>
+      <rect x="49" y="10" width="3" height="6" rx="0.8" fill="#475569" stroke="#c084fc" stroke-width="0.8"/>
+      <rect x="33" y="15" width="25" height="14" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.3"/>
+      <g fill="#facc15">
+        <rect x="36" y="20" width="3" height="4" rx="0.6"/><rect x="41" y="20" width="3" height="4" rx="0.6"/>
+        <rect x="46" y="20" width="3" height="4" rx="0.6"/><rect x="51" y="20" width="3" height="4" rx="0.6"/>
+      </g>
+      <text x="32" y="45" font-size="7.3" font-weight="800" fill="#1e293b" text-anchor="middle">SYS_FAN</text>
+    </svg>`,
+    usb3: `<svg class="cable-svg-icon" viewBox="0 0 64 48">
+      <path d="M6 36 C13 21, 21 21, 31 21" stroke="#1e3a8a" stroke-width="7.5" fill="none" stroke-linecap="round"/>
+      <path d="M6 36 C13 21, 21 21, 31 21" stroke="#3b82f6" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <rect x="40" y="9" width="9" height="4" rx="1" fill="#3b82f6" stroke="#bfdbfe" stroke-width="0.9"/>
+      <rect x="30" y="12" width="28" height="19" rx="2.5" fill="#1d4ed8" stroke="#93c5fd" stroke-width="1.4"/>
+      <rect x="33" y="15" width="22" height="13" rx="1.5" fill="#0f2557"/>
+      <g fill="#fde047">
+        <circle cx="36" cy="19" r="1.1"/><circle cx="39.5" cy="19" r="1.1"/><circle cx="43" cy="19" r="1.1"/><circle cx="46.5" cy="19" r="1.1"/><circle cx="50" cy="19" r="1.1"/>
+        <circle cx="36" cy="24" r="1.1"/><circle cx="39.5" cy="24" r="1.1"/><circle cx="43" cy="24" r="1.1"/><circle cx="46.5" cy="24" r="1.1"/>
+      </g>
+      <rect x="48.8" y="22.8" width="2.6" height="2.6" fill="#60a5fa"/>
+      <text x="32" y="45" font-size="7.3" font-weight="800" fill="#1e293b" text-anchor="middle">USB 3.0</text>
+    </svg>`,
+    hd_audio: `<svg class="cable-svg-icon" viewBox="0 0 64 48">
+      <path d="M7 36 C15 23, 23 22, 33 22" stroke="#1e293b" stroke-width="5.5" fill="none" stroke-linecap="round"/>
+      <path d="M7 36 C15 23, 23 22, 33 22" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="3 3" fill="none"/>
+      <rect x="32" y="12" width="26" height="19" rx="2.5" fill="#1e293b" stroke="#22c55e" stroke-width="1.4"/>
+      <rect x="35" y="15" width="20" height="13" rx="1.5" fill="#090d14"/>
+      <g fill="#facc15">
+        <rect x="36.5" y="17" width="2.4" height="3.2" rx="0.5"/><rect x="40.3" y="17" width="2.4" height="3.2" rx="0.5"/><rect x="44.1" y="17" width="2.4" height="3.2" rx="0.5"/><rect x="47.9" y="17" width="2.4" height="3.2" rx="0.5"/><rect x="51.7" y="17" width="2.4" height="3.2" rx="0.5"/>
+        <rect x="36.5" y="22.8" width="2.4" height="3.2" rx="0.5"/><rect x="40.3" y="22.8" width="2.4" height="3.2" rx="0.5"/><rect x="44.1" y="22.8" width="2.4" height="3.2" rx="0.5"/><rect x="51.7" y="22.8" width="2.4" height="3.2" rx="0.5"/>
+      </g>
+      <rect x="47.7" y="22.6" width="2.8" height="3.6" fill="#22c55e"/>
+      <text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">HD_AUDIO</text>
+    </svg>`,
+    fpanel: `<svg class="cable-svg-icon" viewBox="0 0 64 48">
+      <g stroke-width="2.4" stroke-linecap="round">
+        <path d="M8 36 L24 23" stroke="#16a34a"/><path d="M12 37 L34 23" stroke="#dc2626"/>
+        <path d="M17 38 L44 23" stroke="#f59e0b"/><path d="M23 38 L52 23" stroke="#2563eb"/>
+      </g>
+      <rect x="20" y="11" width="9" height="14" rx="1.5" fill="#15803d" stroke="#86efac" stroke-width="1"/>
+      <rect x="30" y="11" width="9" height="14" rx="1.5" fill="#b91c1c" stroke="#fca5a5" stroke-width="1"/>
+      <rect x="40" y="11" width="9" height="14" rx="1.5" fill="#d97706" stroke="#fde68a" stroke-width="1"/>
+      <rect x="50" y="11" width="9" height="14" rx="1.5" fill="#1d4ed8" stroke="#93c5fd" stroke-width="1"/>
+      <g fill="#facc15">
+        <circle cx="24.5" cy="15" r="1.2"/><circle cx="34.5" cy="15" r="1.2"/><circle cx="44.5" cy="15" r="1.2"/><circle cx="54.5" cy="15" r="1.2"/>
+      </g>
+      <text x="32" y="45" font-size="7.3" font-weight="800" fill="#1e293b" text-anchor="middle">F_PANEL</text>
+    </svg>`,
+    cpu_fan: `<svg class="cable-svg-icon" viewBox="0 0 64 48">
+      <path d="M7 34 C17 32, 23 21, 34 21" stroke="#0f172a" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <path d="M7 34 C17 32, 23 21, 34 21" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
+      <rect x="36" y="10" width="3" height="6" rx="0.8" fill="#475569" stroke="#38bdf8" stroke-width="0.9"/>
+      <rect x="49" y="10" width="3" height="6" rx="0.8" fill="#475569" stroke="#38bdf8" stroke-width="0.9"/>
+      <rect x="33" y="15" width="25" height="14" rx="2" fill="#1e293b" stroke="#38bdf8" stroke-width="1.4"/>
+      <g fill="#facc15">
+        <rect x="36" y="20" width="3" height="4" rx="0.6"/><rect x="41" y="20" width="3" height="4" rx="0.6"/>
+        <rect x="46" y="20" width="3" height="4" rx="0.6"/><rect x="51" y="20" width="3" height="4" rx="0.6"/>
+      </g>
+      <text x="32" y="45" font-size="7.3" font-weight="800" fill="#1e293b" text-anchor="middle">CPU_FAN</text>
+    </svg>`,
     uefi_clock: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><circle cx="32" cy="22" r="15" fill="#0f2944" stroke="#38bdf8" stroke-width="2.5"/><path d="M32 13 V22 L39 26" stroke="#f8fafc" stroke-width="2.5" stroke-linecap="round" fill="none"/><text x="32" y="46" font-size="7.5" font-weight="bold" fill="#334155" text-anchor="middle">MAIN · RELOJ</text></svg>`,
     uefi_boot: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="13" y="8" width="38" height="9" rx="2" fill="#0284c7"/><rect x="13" y="20" width="38" height="8" rx="2" fill="#334155"/><rect x="13" y="31" width="38" height="7" rx="2" fill="#64748b"/><text x="32" y="14.5" font-size="6" font-weight="bold" fill="#ffffff" text-anchor="middle">1º USB · 2º NVMe</text><text x="32" y="46" font-size="7.5" font-weight="bold" fill="#334155" text-anchor="middle">BOOT ORDER</text></svg>`,
     uefi_security: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><path d="M32 6 L48 12 V23 C48 32 41 38 32 41 C23 38 16 32 16 23 V12 Z" fill="#14532d" stroke="#4ade80" stroke-width="2.2"/><path d="M26 23 L30 27 L39 18" stroke="#ffffff" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="32" y="47" font-size="7.2" font-weight="bold" fill="#334155" text-anchor="middle">SECURITY</text></svg>`,
     uefi_virt: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="16" y="8" width="32" height="28" rx="4" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><rect x="22" y="14" width="9" height="8" rx="1.5" fill="#0ea5e9"/><rect x="33" y="14" width="9" height="8" rx="1.5" fill="#38bdf8"/><rect x="22" y="24" width="20" height="6" rx="1.5" fill="#4ade80"/><text x="32" y="45" font-size="7.2" font-weight="bold" fill="#334155" text-anchor="middle">VT-x / AMD-V</text></svg>`,
-    uefi_save: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="14" y="8" width="36" height="28" rx="5" fill="#15803d" stroke="#86efac" stroke-width="2"/><text x="32" y="26" font-size="13" font-weight="900" fill="#ffffff" text-anchor="middle">F10</text><text x="32" y="45" font-size="7.2" font-weight="bold" fill="#334155" text-anchor="middle">GUARDAR</text></svg>`
+    uefi_save: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="14" y="8" width="36" height="28" rx="5" fill="#15803d" stroke="#86efac" stroke-width="2"/><text x="32" y="26" font-size="13" font-weight="900" fill="#ffffff" text-anchor="middle">F10</text><text x="32" y="45" font-size="7.2" font-weight="bold" fill="#334155" text-anchor="middle">GUARDAR</text></svg>`,
+    os_locale: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><circle cx="32" cy="21" r="14" fill="#0f2944" stroke="#38bdf8" stroke-width="2"/><ellipse cx="32" cy="21" rx="6.5" ry="14" fill="none" stroke="#7dd3fc" stroke-width="1.3"/><line x1="18" y1="21" x2="46" y2="21" stroke="#7dd3fc" stroke-width="1.3"/><line x1="21" y1="14" x2="43" y2="14" stroke="#7dd3fc" stroke-width="1"/><line x1="21" y1="28" x2="43" y2="28" stroke="#7dd3fc" stroke-width="1"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">IDIOMA / ES</text></svg>`,
+    os_network: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="12" y="9" width="40" height="24" rx="4" fill="#1e293b" stroke="#0ea5e9" stroke-width="1.8"/><rect x="20" y="14" width="24" height="14" rx="2" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/><circle cx="26" cy="21" r="2.2" fill="#22c55e"/><circle cx="32" cy="21" r="2.2" fill="#38bdf8"/><circle cx="38" cy="21" r="2.2" fill="#f59e0b"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">RED / IP</text></svg>`,
+    os_software: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="14" y="8" width="16" height="14" rx="3" fill="#0284c7" stroke="#bae6fd" stroke-width="1.3"/><rect x="34" y="8" width="16" height="14" rx="3" fill="#0f766e" stroke="#99f6e4" stroke-width="1.3"/><rect x="14" y="24" width="16" height="12" rx="3" fill="#4f46e5" stroke="#c7d2fe" stroke-width="1.3"/><rect x="34" y="24" width="16" height="12" rx="3" fill="#d97706" stroke="#fde68a" stroke-width="1.3"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">SOFTWARE</text></svg>`,
+    os_partitions: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="10" y="12" width="44" height="20" rx="4" fill="#0f172a" stroke="#94a3b8" stroke-width="1.8"/><rect x="13" y="16" width="7" height="12" rx="1.2" fill="#f59e0b"/><rect x="22" y="16" width="15" height="12" rx="1.2" fill="#0ea5e9"/><rect x="39" y="16" width="8" height="12" rx="1.2" fill="#22c55e"/><rect x="49" y="16" width="3" height="12" rx="1" fill="#a855f7"/><text x="32" y="45" font-size="7.1" font-weight="800" fill="#1e293b" text-anchor="middle">PARTICIONES</text></svg>`,
+    os_account: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><circle cx="32" cy="16" r="7.5" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.5"/><path d="M18 35 C18 26, 46 26, 46 35" fill="#1e3a5f" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">CUENTA</text></svg>`,
+    os_install: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="12" y="8" width="40" height="28" rx="5" fill="#15803d" stroke="#86efac" stroke-width="2"/><path d="M32 14 V26 M26 21 L32 27 L38 21" stroke="#ffffff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><line x1="23" y1="31" x2="41" y2="31" stroke="#bbf7d0" stroke-width="2.2" stroke-linecap="round"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">INSTALAR</text></svg>`
   };
 
   PCSim.CABLE_ICONS = CABLE_ICONS;
 
-  /* 7 Fases completas con sus pasos, hotspots y dependencias */
+  /**
+   * Catálogo maestro de las 8 fases del simulador.
+   * IMPORTANTE: si añades o renombras un `step.id`, actualiza también:
+   *  1) `js/stage.js` (renderizado visual del componente/cable instalado),
+   *  2) `js/learn-details.js` (ficha didáctica del Modo Aprender),
+   *  3) `js/curriculum-andalucia.js` (mapeo a Criterios de Evaluación BOJA).
+   */
   PCSim.PHASES = [
     {
       id: 'psu',
@@ -449,13 +592,6 @@
           subView: 'case_rear',
           target: { x: 43.2, y: 48.6, w: 9.8, h: 4.0, label: 'Salida DisplayPort / HDMI (GPU)' },
           trapTarget: { x: 41.2, y: 21.0, w: 3.4, h: 4.5, label: 'HDMI integrado en placa' },
-          align: {
-            initialAngle: 180,
-            correctAngle: 0,
-            stepDeg: 180,
-            markerText: 'Esquina biselada del DisplayPort alineada',
-            caption: 'Comprueba la orientación de la esquina biselada del conector DisplayPort antes de enchufarlo en la GPU.'
-          },
           successMsg: 'Cable DisplayPort conectado correctamente a la salida de la tarjeta gráfica dedicada.'
         },
         {
@@ -546,10 +682,79 @@
           requires: ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization']
         }
       ]
+    },
+    {
+      id: 'os_install',
+      number: 9,
+      title: '9. INSTALACIÓN DE SO-LINUX',
+      view: 'os_install',
+      isOsPhase: true,
+      summary: 'El equipo ha arrancado desde el pendrive UEFI con el instalador de SO-Linux 24.04 LTS. Completa el asistente configurando idioma, red, software, particiones de disco y cuenta de usuario.',
+      instructions: [
+        'Idioma y teclado: selecciona Español (España), distribución de teclado Español (ES) y zona horaria Europe/Madrid.',
+        'Red e Internet: configura la tarjeta cableada enp3s0 (DHCP en FPB/SMR; IPv4 estática válida con máscara, puerta de enlace y DNS en ASIR).',
+        'Aplicaciones y software: selecciona el perfil de instalación y paquetes (en ASIR incluye OpenSSH Server y herramientas de administración/red).',
+        'Particiones de disco: en FPB usa el modo guiado sobre el SSD NVMe; en SMR crea particiones manuales GPT (/boot/efi FAT32, / ext4 y swap); en ASIR añade además /home separada.',
+        'Cuenta de usuario: define nombre, nombre de equipo (hostname), usuario en minúsculas y contraseña válida (robusta en ASIR) y lanza la instalación final.'
+      ],
+      steps: [
+        {
+          id: 'os_locale',
+          label: 'Idioma, teclado y zona horaria',
+          shortLabel: 'Idioma / ES',
+          svgIcon: CABLE_ICONS.os_locale,
+          osStep: 'locale',
+          requires: []
+        },
+        {
+          id: 'os_network',
+          label: 'Configuración de red (enp3s0)',
+          shortLabel: 'Red / IP',
+          svgIcon: CABLE_ICONS.os_network,
+          osStep: 'network',
+          requires: []
+        },
+        {
+          id: 'os_software',
+          label: 'Selección de aplicaciones y servicios',
+          shortLabel: 'Software',
+          svgIcon: CABLE_ICONS.os_software,
+          osStep: 'software',
+          requires: []
+        },
+        {
+          id: 'os_partitions',
+          label: 'Particionado de disco (GPT / UEFI)',
+          shortLabel: 'Particiones',
+          svgIcon: CABLE_ICONS.os_partitions,
+          osStep: 'partitions',
+          requires: []
+        },
+        {
+          id: 'os_account',
+          label: 'Cuenta de usuario y equipo',
+          shortLabel: 'Cuenta',
+          svgIcon: CABLE_ICONS.os_account,
+          osStep: 'account',
+          requires: []
+        },
+        {
+          id: 'os_install',
+          label: 'Resumen e instalación de SO-Linux',
+          shortLabel: 'Instalar SO',
+          svgIcon: CABLE_ICONS.os_install,
+          osStep: 'summary',
+          requires: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account']
+        }
+      ]
     }
   ];
 
-  /* Ranuras RAM exactas sobre stage_motherboard_top */
+  /**
+   * Coordenadas porcentuales de las 4 ranuras DIMM DDR5 sobre `stage_motherboard_top.jpg`.
+   * Las ranuras marcadas con `dualRecommended: true` (A2 y B2, grises) son obligatorias
+   * en SMR y ASIR cuando `PCSim.LEVELS[levelId].requireDualChannel === true`.
+   */
   PCSim.RAM_SLOTS = [
     { id: 'A1', label: 'DIMM A1', color: 'black', x: 59.4, y: 14.8, w: 1.7, h: 44.8, dualRecommended: false },
     { id: 'A2', label: 'DIMM A2 (Dual)', color: 'gray', x: 61.15, y: 14.8, w: 1.7, h: 44.8, dualRecommended: true },

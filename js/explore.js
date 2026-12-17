@@ -1,7 +1,35 @@
-/* Modo EXPLORAR: banco interactivo de componentes con hotspots, fichas técnicas y autoevaluación */
+/**
+ * ============================================================================
+ * js/explore.js — Modo EXPLORAR (banco interactivo de 12 fichas hardware)
+ * ============================================================================
+ * Implementa el modo de estudio libre del simulador dentro de `#explore-layer`:
+ *  - Catálogo `EXPLORE_ITEMS` (12 fichas: Placa Base, CPU, RAM DDR5, SSD M.2,
+ *    Disipador, Fuente PSU, GPU, SSD SATA, Torre ATX, Panel Trasero, Cables
+ *    Internos y Firmware UEFI/BIOS).
+ *  - Puntos interactivos numerados (`hotspots`) con coordenadas en % sobre la
+ *    imagen o diagrama, guía especial de lectura de etiquetas RAM (`labelGuide`),
+ *    rotación/zoom 2D, enlace al Visor 3D 360° (`viewer3d`) y mini-quiz por ficha.
+ *
+ * Dependencias: `PCSim.CABLE_ICONS` (`phases.js`), `PCSim.Audio` (`audio.js`)
+ * y opcionalmente `PCSim.Viewer3D` (`viewer3d.js`).
+ *
+ * API pública (`window.PCSim.Explore`):
+ *  - `ITEMS`: catálogo de las 12 fichas.
+ *  - `createInitialState()`: estado inicial (ficha seleccionada, visitadas, quiz).
+ *  - `render(state, callbacks)`: pinta la vista visual + panel técnico y eventos.
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
+  /**
+   * Catálogo de 12 fichas interactivas.
+   * Propiedades notables:
+   *  - `isFullScene`: la imagen es un escenario 16:9 completo (sin rotación 2D).
+   *  - `isUefiDiagram`: sustituye la imagen por un diagrama modular HTML de 4 bloques.
+   *  - `labelGuide`: bloque educativo adicional (usado en RAM DDR5 para leer pegatinas).
+   *  - `viewer3d`: clave del modelo en `PCSim.Viewer3D.MODELS` si tiene maqueta 3D.
+   */
   const EXPLORE_ITEMS = [
     {
       id: 'exp_mobo',
@@ -402,9 +430,11 @@
     }
   ];
 
+  /** API pública del Modo Explorar consumida por `js/app.js` y `js/stage.js`. */
   PCSim.Explore = {
     ITEMS: EXPLORE_ITEMS,
 
+    /** Inicializa el estado de navegación, visitados, transformación 2D y respuestas de quizzes. */
     createInitialState() {
       return {
         selectedItemId: EXPLORE_ITEMS[0].id,
@@ -416,6 +446,7 @@
       };
     },
 
+    /** Renderiza el panel visual izquierdo (con hotspots numerados) y el panel técnico derecho. */
     render(state, callbacks) {
       const container = document.getElementById('explore-layer');
       if (state.mode !== 'explore') {

@@ -1,11 +1,30 @@
 <!DOCTYPE html>
+<!--
+  ============================================================================
+  index.html — Estructura principal de Hardware Simulator
+  ============================================================================
+  Aplicación web 100 % estática y offline (sin servidor ni bundler).
+  Organización del documento:
+   1. #difficulty-modal : Pantalla de bienvenida y selector de nivel (FPB/SMR/ASIR).
+   2. #app-shell        : Interfaz principal (barra superior + sidebar acordeón +
+                          escenario 16:9 con 4 capas + alfombrilla antiestática).
+   3. Modales           : #cable-align-modal (inspección y orientación de cables),
+                          #connectors-guide-modal (guía de conectores, voltajes y
+                          señales de información en Modo Aprender), #fpanel-modal
+                          (zoom JFP1), #exam-start-modal (datos alumno), #post-modal
+                          (resumen BIOS y descarga PDF), #viewer3d-modal (visor 360°),
+                          #help-modal y #roadmap-modal (heredado).
+   4. Scripts           : 13 módulos IIFE que comparten `window.PCSim` (el orden
+                          de las etiquetas <script> al final es obligatorio).
+  ============================================================================
+-->
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hardware Simulator — Simulador Interactivo de Montaje PC</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-retro-pc.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=2" />
+  <link rel="stylesheet" href="css/styles.css?v=7" />
 </head>
 <body>
   <!-- PANTALLA / MODAL DE SELECCIÓN DE NIVEL AL INICIAR -->
@@ -16,7 +35,7 @@
           <img class="retro-pc-logo large" src="assets/logo-retro-pc.svg" alt="Icono Hardware Simulator" draggable="false" />
           <div class="brand-text">
             <span class="brand-name">HARDWARE SIMULATOR</span>
-            <span class="brand-sub">MONTAJE DE EQUIPOS &amp; UEFI/BIOS</span>
+            <span class="brand-sub">MONTAJE DE EQUIPOS, UEFI &amp; SO-LINUX</span>
           </div>
         </div>
         <div class="welcome-badge">v1.0 · PC Moderno ATX</div>
@@ -25,7 +44,7 @@
       <div class="welcome-body">
         <h1 id="welcome-title">Simulador Interactivo de Montaje de Equipos</h1>
         <p class="welcome-lead">
-          Aprende a ensamblar y configurar paso a paso un ordenador de escritorio moderno a través de <strong>8 fases completas</strong> (montaje hardware + configuración UEFI/BIOS).
+          Aprende a ensamblar y configurar paso a paso un ordenador de escritorio moderno a través de <strong>9 fases completas</strong> (montaje hardware + configuración UEFI/BIOS + instalación de <strong>SO-Linux</strong>).
           Selecciona el nivel formativo para ajustar las ayudas visuales, las comprobaciones técnicas y el rigor del montaje:
         </p>
 
@@ -43,6 +62,7 @@
               <li>RAM flexible (con aviso de Dual Channel)</li>
               <li>Panel frontal (<code>F_PANEL</code>) simplificado en bloque</li>
               <li>UEFI guiada (reloj asistido, 1º USB, Secure Boot y VT-x)</li>
+              <li><strong>SO-Linux guiado</strong> (disco NVMe automático, DHCP y cuenta)</li>
             </ul>
           </button>
 
@@ -59,6 +79,7 @@
               <li><strong>Dual Channel obligatorio</strong> (ranuras A2 y B2)</li>
               <li>Zoom de <code>F_PANEL</code> por bloques + vídeo en GPU</li>
               <li>UEFI: reloj, Boot USB→NVMe, Secure Boot, TPM, clave y VT-x</li>
+              <li><strong>SO-Linux</strong>: particionado manual GPT (<code>EFI</code>, <code>/</code>, <code>swap</code>)</li>
             </ul>
           </button>
 
@@ -75,6 +96,7 @@
               <li><code>F_PANEL</code> <strong>pin a pin</strong> respetando polaridad <code>+/−</code></li>
               <li>Registro de incidencias técnicas y valoración final</li>
               <li>UEFI estricta: CSM desactivado, clave robusta y <code>VT-d/IOMMU</code></li>
+              <li><strong>SO-Linux ASIR</strong>: GPT con <code>/home</code>, IP fija, <code>OpenSSH</code> y clave robusta</li>
             </ul>
           </button>
         </div>
@@ -167,7 +189,7 @@
         </button>
 
         <div id="accordion-container" class="accordion-container">
-          <!-- Generado dinámicamente por js/app.js con las 8 fases -->
+          <!-- Generado dinámicamente por js/app.js con las 9 fases -->
         </div>
 
         <button type="button" class="mode-header mode-test" data-mode="test" id="btn-mode-test">
@@ -194,6 +216,9 @@
               Selecciona un componente de la alfombrilla antiestática
             </div>
             <div class="stage-actions-top">
+              <button type="button" id="btn-connectors-guide" class="hud-btn guide-btn" title="Ver guía completa de conectores, voltajes y señales de información">
+                ⚡ Conectores y voltajes
+              </button>
               <button type="button" id="btn-hint" class="hud-btn" title="Mostrar pista del siguiente paso">
                 💡 Pista
               </button>
@@ -203,6 +228,8 @@
             </div>
           </div>
 
+          <!-- Visor central: aloja el lienzo 16:9 de montaje, la pantalla UEFI (Fase 8),
+               el modo Explorar, la tarjeta didáctica, la ruleta de alineación y los toasts -->
           <div id="stage-viewport" class="stage-viewport">
             <div id="stage-canvas" class="stage-canvas">
               <!-- Fondo del escenario actual -->
@@ -221,6 +248,9 @@
             <!-- Capa interactiva Fase 8: UEFI / BIOS Setup Utility (ocupa todo el visor sin recortes) -->
             <div id="uefi-layer" class="uefi-layer hidden"></div>
 
+            <!-- Capa interactiva Fase 9: Asistente de instalación SO-Linux (ocupa todo el visor) -->
+            <div id="os-layer" class="os-layer hidden"></div>
+
             <!-- Capa interactiva Modo EXPLORAR (fichas + hotspots + quiz) -->
             <div id="explore-layer" class="explore-layer hidden"></div>
 
@@ -234,6 +264,23 @@
                 <button type="button" id="btn-lpc-close" class="align-close" title="Ocultar ficha">✕</button>
               </div>
               <p id="lpc-desc" class="lpc-desc"></p>
+              <div id="lpc-electrical" class="lpc-electrical hidden">
+                <div class="lpc-elec-top">
+                  <span id="lpc-elec-role" class="elec-role-badge">Alimentación</span>
+                  <span id="lpc-elec-pins" class="lpc-elec-pins">24 pines</span>
+                </div>
+                <div class="lpc-elec-row">
+                  <span class="lpc-elec-key">Voltajes:</span>
+                  <div id="lpc-elec-voltages" class="elec-volt-list"></div>
+                </div>
+                <div class="lpc-elec-row">
+                  <span class="lpc-elec-key">Información / Señal:</span>
+                  <span id="lpc-elec-data" class="lpc-elec-val"></span>
+                </div>
+                <button type="button" id="btn-lpc-open-guide" class="btn-lpc-guide">
+                  ⚡ Ver tabla de todos los conectores y voltajes
+                </button>
+              </div>
               <div class="lpc-examples">
                 <span class="lpc-ex-label">Ejemplos modernos:</span>
                 <div id="lpc-examples-list" class="lpc-examples-list"></div>
@@ -302,6 +349,112 @@
     </main>
   </div>
 
+  <!-- MODAL ZOOM: INSPECCIÓN Y ORIENTACIÓN DE CABEZAL Y CONECTOR DE CABLES -->
+  <div id="cable-align-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cable-align-title">
+    <div class="dialog-card cable-align-card">
+      <div class="dialog-header cable-align-header">
+        <div>
+          <span class="cable-align-kicker">INSPECCIÓN Y ACOPLAMIENTO DE CONECTOR</span>
+          <h2 id="cable-align-title">Orientación del Cabezal y Conector</h2>
+          <p id="cable-align-subtitle" class="dialog-sub">Compara el aspecto del conector del equipo con el cabezal del cable y gíralo hasta que coincidan sus guías mecánicas.</p>
+        </div>
+        <button type="button" class="dialog-close" id="btn-cable-align-cancel" title="Cancelar y volver al escenario (Esc)">✕</button>
+      </div>
+
+      <div class="cable-align-body">
+        <div class="cable-align-workbench" id="cable-align-workbench">
+          <!-- Panel 1: Conector fijo del equipo -->
+          <div class="cable-panel cable-panel-socket">
+            <div class="cable-panel-head">
+              <span class="cable-panel-step">1 · CONECTOR EN EL EQUIPO (FIJO)</span>
+              <strong id="cable-socket-title">Zócalo en placa base</strong>
+            </div>
+            <div class="cable-render-box" id="cable-socket-render">
+              <!-- SVG del conector/puerto fijo inyectado por app.js -->
+            </div>
+          </div>
+
+          <!-- Indicador central de acople -->
+          <div class="cable-align-bridge" id="cable-align-bridge">
+            <span class="cable-bridge-arrow" aria-hidden="true">⇄</span>
+            <span class="cable-bridge-label" id="cable-bridge-label">Alinea y acopla</span>
+          </div>
+
+          <!-- Panel 2: Cabezal girable del cable -->
+          <div class="cable-panel cable-panel-plug">
+            <div class="cable-panel-head">
+              <span class="cable-panel-step">2 · CABEZAL DEL CABLE (GIRABLE)</span>
+              <strong id="cable-plug-title">Cabezal del cable</strong>
+            </div>
+            <div class="cable-render-box cable-plug-stage" id="cable-plug-stage">
+              <div class="cable-plug-ring" id="cable-plug-ring">
+                <div class="cable-plug-rotor" id="cable-plug-rotor">
+                  <!-- SVG del cabezal del cable inyectado por app.js -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="cable-align-guide" class="cable-align-guide"></div>
+        <div id="cable-align-electrical" class="cable-align-electrical hidden"></div>
+        <div id="cable-align-feedback" class="cable-align-feedback hidden" role="status" aria-live="polite"></div>
+
+        <div class="cable-align-footer">
+          <div class="cable-align-meta">
+            <span id="cable-angle-label" class="cable-angle-badge">Rotación: 0°</span>
+            <span id="cable-status-pill" class="align-status-pill">Comprueba muescas y pines</span>
+          </div>
+          <div class="cable-align-actions">
+            <button type="button" id="btn-cable-rot-left" class="rot-btn cable-rot-btn" title="Girar 90° a la izquierda (←)">↺ −90°</button>
+            <button type="button" id="btn-cable-rot-right" class="rot-btn cable-rot-btn" title="Girar 90° a la derecha (→ o R)">↻ +90°</button>
+            <button type="button" id="btn-cable-connect" class="install-btn cable-connect-btn" title="Conectar el cable en esta orientación (Enter)">
+              🔌 Conectar cable
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL GUÍA DIDÁCTICA DE CONECTORES, VOLTAJES Y SEÑALES (MODO APRENDER) -->
+  <div id="connectors-guide-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cguide-title">
+    <div class="dialog-card cguide-card">
+      <div class="dialog-header cguide-header">
+        <div>
+          <span class="cable-align-kicker">MODO APRENDER · REFERENCIA ELÉCTRICA Y DE SEÑAL</span>
+          <h2 id="cguide-title">Guía de Conectores, Voltajes e Información</h2>
+          <p class="dialog-sub">Identifica visualmente cada conector y cabezal, los voltajes que maneja y cuáles transportan datos o señales de control.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-modal="connectors-guide-modal" title="Cerrar guía (Esc)">✕</button>
+      </div>
+
+      <div class="cguide-body">
+        <!-- Resumen de raíles de tensión ATX -->
+        <section class="cguide-rails-box" aria-label="Raíles de tensión de una fuente ATX">
+          <div class="cguide-section-head">
+            <strong>⚡ Raíles de tensión en un PC moderno (Fuente ATX)</strong>
+            <span>Entrada 230 V AC → Salidas reguladas en corriente continua (DC)</span>
+          </div>
+          <div id="cguide-rails-grid" class="cguide-rails-grid"></div>
+        </section>
+
+        <!-- Barra de filtros por tipo de conector -->
+        <div class="cguide-toolbar">
+          <div id="cguide-filters" class="cguide-filters" role="tablist" aria-label="Filtrar conectores por tipo">
+            <button type="button" class="cguide-filter-btn active" data-filter="all">Todos (14)</button>
+            <button type="button" class="cguide-filter-btn role-power" data-filter="power">⚡ Alimentación (5)</button>
+            <button type="button" class="cguide-filter-btn role-data" data-filter="data">⇄ Solo información (4)</button>
+            <button type="button" class="cguide-filter-btn role-mixed" data-filter="mixed">⚡⇄ Mixtos: energía + información (5)</button>
+          </div>
+        </div>
+
+        <!-- Cuadrícula de tarjetas visuales de conectores -->
+        <div id="cguide-grid" class="cguide-grid"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL ZOOM: CONEXIÓN F_PANEL (SMR y ASIR) -->
   <div id="fpanel-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="fpanel-title">
     <div class="dialog-card fpanel-card">
@@ -347,8 +500,8 @@
     <div class="dialog-card exam-card">
       <div class="dialog-header exam-header">
         <div>
-          <h2 id="exam-modal-title">Modo Examen — Evaluación de Montaje y UEFI/BIOS</h2>
-          <p class="dialog-sub">Al finalizar las 8 fases se generará un informe PDF oficial listo para subir a Moodle.</p>
+          <h2 id="exam-modal-title">Modo Examen — Montaje, UEFI/BIOS e Instalación SO-Linux</h2>
+          <p class="dialog-sub">Al finalizar las 9 fases se generará un informe PDF oficial listo para subir a Moodle.</p>
         </div>
         <button type="button" class="dialog-close" data-close-modal="exam-start-modal">✕</button>
       </div>
@@ -378,7 +531,7 @@
         <div class="exam-rules-box">
           <strong>Condiciones y cálculo de la nota por Criterios de Evaluación:</strong>
           <ul>
-            <li>Sin <code>Mostrar instrucciones</code> y sin botón de <code>Saltar fase</code>; navegación secuencial estricta por las 8 fases.</li>
+            <li>Sin <code>Mostrar instrucciones</code> y sin botón de <code>Saltar fase</code>; navegación secuencial estricta por las 9 fases.</li>
             <li>Puedes solicitar <code>💡 Pista</code> si te bloqueas, pero cada pista queda registrada y resta puntos al criterio asociado.</li>
             <li>La nota de cada <strong>Criterio de Evaluación (0–10)</strong> se calcula en función del <strong>tiempo empleado</strong>, los <strong>errores en cada componente</strong> y las <strong>pistas solicitadas</strong>, exportándose todo en un PDF para Moodle.</li>
           </ul>
@@ -448,6 +601,7 @@
                 <li><strong>SATA6G_1:</strong> SSD SATA 2.5" 500 GB — OK</li>
                 <li><strong>PCIe x16:</strong> GPU Dedicada — Salida DisplayPort activa</li>
                 <li id="bios-uefi-line"><strong>UEFI/BIOS:</strong> Reloj OK · Boot USB→NVMe · Secure Boot ON · VT-x ON</li>
+                <li id="bios-os-line"><strong>Sistema Operativo:</strong> SO-Linux 24.04 LTS instalado (GRUB UEFI OK)</li>
               </ul>
             </div>
             <div class="bios-box">
@@ -529,7 +683,7 @@
           <ul>
             <li><strong>Arrastrar y soltar:</strong> arrastra cualquier componente activo desde la <em>Alfombrilla Antiestática</em> hasta su ubicación en el equipo.</li>
             <li><strong>Clic a clic (táctil / pizarra):</strong> haz clic en un componente de la alfombrilla y luego clic en la zona correspondiente del escenario.</li>
-            <li><strong>Ruleta de alineación:</strong> para piezas con orientación (PSU, CPU, M.2, RAM, cables), usa los botones <code>↺</code> / <code>↻</code> (o las teclas <code>←</code> / <code>→</code>) hasta alinear las marcas y pulsa <strong>Colocar</strong> (o <code>Enter</code>).</li>
+            <li><strong>Ruleta de alineación y conectores de cables:</strong> para piezas con orientación (PSU, CPU, M.2, RAM, GPU) y al conectar cualquier cable tras localizar su puerto, inspecciona las marcas/muescas del conector y del cabezal, usa <code>↺</code> / <code>↻</code> (o las teclas <code>←</code> / <code>→</code> / <code>R</code>) y pulsa <strong>Colocar / Conectar</strong> (o <code>Enter</code>).</li>
             <li><strong>Mostrar instrucciones:</strong> marca la casilla inferior del menú izquierdo para alternar entre el resumen y los pasos detallados.</li>
           </ul>
         </div>
@@ -545,7 +699,7 @@
     </div>
   </div>
 
-  <!-- MODAL INFORMATIVO PARA MODOS PRÓXIMOS (EXAMEN / EXPLORAR) -->
+  <!-- MODAL HEREDADO (actualmente sin uso: los modos Examen y Explorar ya están operativos) -->
   <div id="roadmap-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="roadmap-title">
     <div class="dialog-card help-card">
       <div class="dialog-header">
@@ -556,17 +710,24 @@
     </div>
   </div>
 
-  <!-- SCRIPTS MODULARES (compatibles tanto en servidor HTTP como en file:// directo) -->
-  <script src="js/config.js?v=3"></script>
-  <script src="js/curriculum-andalucia.js?v=3"></script>
+  <!-- SCRIPTS MODULARES (compatibles tanto en servidor HTTP como en file:// directo).
+       IMPORTANTE: respetar este orden de carga porque todos cuelgan de `window.PCSim`:
+       1) config + curriculum + audio (base sin dependencias)
+       2) phases (define PCSim.PHASES y PCSim.CABLE_ICONS)
+       3) cable-connectors + learn-details + viewer3d + uefi + os-installer + explore + pdf-report + stage (módulos de dominio/vista)
+       4) app.js (controlador principal que enlaza todo al dispararse DOMContentLoaded) -->
+  <script src="js/config.js?v=7"></script>
+  <script src="js/curriculum-andalucia.js?v=7"></script>
   <script src="js/audio.js?v=3"></script>
-  <script src="js/phases.js?v=3"></script>
+  <script src="js/phases.js?v=7"></script>
+  <script src="js/cable-connectors.js?v=6"></script>
   <script src="js/learn-details.js?v=3"></script>
   <script src="js/viewer3d.js?v=3"></script>
   <script src="js/uefi.js?v=3"></script>
+  <script src="js/os-installer.js?v=7"></script>
   <script src="js/explore.js?v=3"></script>
-  <script src="js/pdf-report.js?v=3"></script>
-  <script src="js/stage.js?v=3"></script>
-  <script src="js/app.js?v=3"></script>
+  <script src="js/pdf-report.js?v=7"></script>
+  <script src="js/stage.js?v=7"></script>
+  <script src="js/app.js?v=7"></script>
 </body>
 </html>

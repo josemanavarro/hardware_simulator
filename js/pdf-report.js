@@ -1,8 +1,34 @@
-/* Generador PDF 1.4 nativo (100% offline, sin librerías externas) para entrega en Moodle */
+/**
+ * ============================================================================
+ * js/pdf-report.js — Generador PDF 1.4 vectorial 100% offline para Moodle
+ * ============================================================================
+ * Construye desde cero un documento PDF 1.4 válido en una sola página A4
+ * (595 × 842 pt) utilizando únicamente tipografías estándar Type1 integradas
+ * en cualquier lector PDF (`Helvetica`, `Helvetica-Bold`, `Courier-Bold` con
+ * codificación `WinAnsiEncoding`), sin depender de librerías externas ni CDN.
+ *
+ * Secciones renderizadas en la página A4:
+ *  1. Cabecera corporativa azul marino con logotipo retro vectorial y resumen.
+ *  2. Datos del alumno/a + caja de calificación global ponderada sobre 10.
+ *  3. Tabla de Criterios de Evaluación (BOJA Andalucía) con errores, pistas y nota.
+ *  4. Verificación técnica hardware y UEFI/BIOS.
+ *  5. Registro cronológico combinado de incidencias y pistas solicitadas.
+ *  6. Pie de página con sello de verificación criptográfico determinista (`HWSIM-...`).
+ *
+ * API pública (`window.PCSim.PdfReport`):
+ *  - `computeVerificationCode(report)`: calcula el código anti-manipulación.
+ *  - `generateBytes(report)`: devuelve el `Uint8Array` del archivo PDF.
+ *  - `download(report)`: genera el Blob y dispara la descarga en el navegador.
+ * ============================================================================
+ */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
-  /* Mapa de caracteres Unicode frecuentes en español a código Windows-1252 (WinAnsiEncoding) */
+  /**
+   * Mapa de caracteres Unicode frecuentes en español/tipografía a códigos de
+   * byte Windows-1252 (`WinAnsiEncoding`), necesario para tildes, guiones largos
+   * y símbolos dentro de streams PDF Type1.
+   */
   const WIN1252_EXTRA = {
     0x20ac: 0x80, // €
     0x2013: 0x96, // –
@@ -16,6 +42,7 @@
     0x2713: 0x56  // ✓ mapeado a 'V'
   };
 
+  /** Limpia emojis y símbolos Unicode no soportados por Helvetica Type1. */
   function sanitizeForPdf(text) {
     return String(text || '')
       .replace(/→/g, '->')
@@ -26,6 +53,11 @@
       .trim();
   }
 
+  /**
+   * Codifica una cadena de texto en formato literal PDF `(...)`, escapando
+   * paréntesis/barras y convirtiendo caracteres no-ASCII (como áéíóúñ) a
+   * secuencias octales `\NNN` compatibles con `WinAnsiEncoding`.
+   */
   function encodePdfString(str) {
     const clean = sanitizeForPdf(str);
     let out = '(';
@@ -53,6 +85,7 @@
     return out;
   }
 
+  /** Divide un texto largo en líneas ajustadas a un máximo aproximado de caracteres. */
   function wrapLines(text, maxChars) {
     const clean = sanitizeForPdf(text);
     if (!clean) return [];
@@ -73,6 +106,12 @@
     return lines;
   }
 
+  /**
+   * Genera un código de verificación determinista (`HWSIM-XXXX-XXXX-XXXX`)
+   * mediante dos hashes rápidos de 32 bits (FNV-1a + mezcla multiplicativa)
+   * sobre los datos clave del alumno, calificaciones por CE y marca temporal.
+   * Permite al docente comprobar la integridad del informe entregado en Moodle.
+   */
   function computeVerificationCode(report) {
     const ceSeed = (report.criteriaResults || []).map((c) => `${c.code}:${c.score.toFixed(2)}`).join(',');
     const seed = [
@@ -101,7 +140,16 @@
     return `HWSIM-${p1.slice(0, 4)}-${p1.slice(4)}-${p2.slice(0, 4)}`;
   }
 
-  /* Constructor de contenido gráfico en página A4 (595 x 842 pt, origen abajo-izquierda) */
+  /**
+   * Construye el stream de operadores gráficos PDF y ensambla el archivo binario
+   * PDF 1.4 completo con tabla de referencias cruzadas (`xref`) y `trailer`.
+   * Nota de coordenadas: PDF usa origen abajo-izquierda, pero los helpers
+   * internos (`fillRect`, `strokeRect`, `line`, `text`) aceptan `topY` desde el
+   * borde superior y hacen la conversión `y = H - topY`.
+   *
+   * @param {Object} report - Objeto generado por `buildExamReport()` en `js/app.js`.
+   * @returns {Uint8Array} Bytes listos para crear un `Blob` `application/pdf`.
+   */
   function buildPdfBytes(report) {
     const W = 595;
     const H = 842;
@@ -204,20 +252,21 @@
     y += 19;
 
     const criteriaRows = report.criteriaResults || [];
+    const rowH = criteriaRows.length > 7 ? 18 : 20;
     criteriaRows.forEach((ce, idx) => {
-      const rowH = 20;
       if (idx % 2 === 1) {
         fillRect(36, y, 523, rowH, 248, 250, 252);
       }
       strokeRect(36, y, 523, rowH, 226, 232, 240, 0.5);
-      text(ce.code, 42, y + 13.5, 8.2, 'F2', [15, 57, 99]);
-      const shortTitle = ce.title.length > 73 ? ce.title.slice(0, 71) + '...' : ce.title;
-      text(shortTitle, 94, y + 13.5, 7.9, 'F1', [30, 41, 59]);
-      text(`${ce.weight}%`, 412, y + 13.5, 8.2, 'F1', [71, 85, 105]);
-      text(String(ce.errors), 451, y + 13.5, 8.2, 'F2', ce.errors === 0 ? [22, 101, 52] : [180, 83, 9]);
-      text(String(ce.hints), 484, y + 13.5, 8.2, 'F2', ce.hints === 0 ? [22, 101, 52] : [3, 105, 161]);
+      const baseTextY = y + (rowH === 18 ? 12.2 : 13.5);
+      text(ce.code, 42, baseTextY, 8.1, 'F2', [15, 57, 99]);
+      const shortTitle = ce.title.length > 74 ? ce.title.slice(0, 72) + '...' : ce.title;
+      text(shortTitle, 94, baseTextY, 7.8, 'F1', [30, 41, 59]);
+      text(`${ce.weight}%`, 412, baseTextY, 8.1, 'F1', [71, 85, 105]);
+      text(String(ce.errors), 451, baseTextY, 8.1, 'F2', ce.errors === 0 ? [22, 101, 52] : [180, 83, 9]);
+      text(String(ce.hints), 484, baseTextY, 8.1, 'F2', ce.hints === 0 ? [22, 101, 52] : [3, 105, 161]);
       const ceColor = ce.score >= 7 ? [22, 101, 52] : ce.score >= 5 ? [29, 78, 216] : [185, 28, 28];
-      text(ce.score.toFixed(2).replace('.', ','), 518, y + 13.5, 8.8, 'F2', ceColor);
+      text(ce.score.toFixed(2).replace('.', ','), 518, baseTextY, 8.6, 'F2', ceColor);
       y += rowH;
     });
 
@@ -230,31 +279,33 @@
     y += 12;
     text(`Cálculo por CE: 10,00 - (Err x ${sc.errorPenalty.toFixed(2).replace('.', ',')}) - (Pistas x ${sc.hintPenalty.toFixed(2).replace('.', ',')}) · ${timeTxt}`, 36, y, 7.8, 'F1', [71, 85, 105]);
 
-    // 4. VERIFICACIÓN TÉCNICA HARDWARE Y UEFI/BIOS
-    y += 18;
-    text('VERIFICACIÓN TÉCNICA DEL EQUIPO Y CONFIGURACIÓN UEFI/BIOS', 36, y, 9.5, 'F2', [15, 57, 99]);
+    // 4. VERIFICACIÓN TÉCNICA HARDWARE, UEFI/BIOS Y SO-LINUX
+    y += 16;
+    text('VERIFICACIÓN TÉCNICA DEL EQUIPO, UEFI/BIOS Y SO-LINUX', 36, y, 9.5, 'F2', [15, 57, 99]);
     y += 7;
 
-    fillRect(36, y, 523, 76, 241, 245, 249);
-    strokeRect(36, y, 523, 76, 203, 213, 225, 0.8);
+    fillRect(36, y, 523, 88, 241, 245, 249);
+    strokeRect(36, y, 523, 88, 203, 213, 225, 0.8);
 
     const techRows = [
       ['Memoria RAM:', report.techChecks.ram],
       ['Almacenamiento:', 'SSD M.2 NVMe PCIe 4.0 + SSD SATA 2.5" verificados'],
       ['Salida de Vídeo:', 'Tarjeta gráfica dedicada PCIe x16 (DisplayPort)'],
       ['UEFI Reloj & Boot:', `${report.techChecks.uefiClock} | Orden Boot: ${report.techChecks.uefiBoot}`],
-      ['UEFI Seguridad & VM:', `${report.techChecks.uefiSecurity} | ${report.techChecks.uefiVirt}`]
+      ['UEFI Seguridad & VM:', `${report.techChecks.uefiSecurity} | ${report.techChecks.uefiVirt}`],
+      ['Sistema Operativo:', report.techChecks.osSummary || 'SO-Linux 24.04 LTS instalado']
     ];
 
-    let ty = y + 14;
+    let ty = y + 13.5;
     techRows.forEach(([k, v]) => {
-      text(k, 46, ty, 8.4, 'F2', [30, 58, 95]);
-      text(v, 148, ty, 8.4, 'F1', [30, 41, 59]);
-      ty += 14;
+      text(k, 46, ty, 8.2, 'F2', [30, 58, 95]);
+      const valStr = String(v || '');
+      text(valStr.length > 76 ? valStr.slice(0, 74) + '...' : valStr, 148, ty, 8.2, 'F1', [30, 41, 59]);
+      ty += 13.5;
     });
 
     // 5. REGISTRO DE INCIDENCIAS Y PISTAS SOLICITADAS
-    y += 92;
+    y += 102;
     text(`REGISTRO DE INCIDENCIAS (${report.mistakes}) Y PISTAS SOLICITADAS (${report.hintsUsed || 0})`, 36, y, 9.5, 'F2', [15, 57, 99]);
     y += 7;
 
@@ -354,6 +405,7 @@
     return bytes;
   }
 
+  /** Genera un nombre de fichero normalizado sin tildes ni caracteres especiales. */
   function makeFilename(report) {
     const safeName = (report.studentName || 'Alumno')
       .normalize('NFD')
@@ -365,6 +417,7 @@
     return `Examen_PC_${safeName}_${safeLvl}_${dateTag}.pdf`;
   }
 
+  /** API pública de generación y descarga de informes PDF. */
   PCSim.PdfReport = {
     computeVerificationCode,
 
