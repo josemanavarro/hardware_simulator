@@ -208,7 +208,10 @@
     text('Fecha de entrega:', 432, 29, 8, 'F1', [186, 230, 253]);
     text(report.completedAtDisplay, 432, 42, 9.2, 'F2', [255, 255, 255]);
     text(`Duración: ${report.durationText}`, 432, 57, 9, 'F2', [134, 239, 172]);
-    text(`Err: ${report.mistakes} · Pistas: ${report.hintsUsed || 0}`, 432, 71, 8.5, 'F1', [224, 242, 254]);
+    text(`Err: ${report.mistakes} · Pistas: ${report.hintsUsed || 0}`, 432, 69, 8.2, 'F1', [224, 242, 254]);
+    if (report.studyTimeText) {
+      text(`Estudio: ${report.studyTimeText}`, 432, 80, 7.6, 'F1', [186, 230, 253]);
+    }
 
     // 2. DATOS DEL ALUMNO Y CAJA DE CALIFICACIÓN
     let y = 102;
@@ -497,7 +500,7 @@
     return [
       `HARDWARE SIMULATOR — MÓD. ${report.moduleCode} (${report.levelName})`,
       `Alumno/a: ${report.studentName}${report.studentGroup ? ' (' + report.studentGroup + ')' : ''}`,
-      `Nota global: ${report.score.toFixed(2).replace('.', ',')} / 10 (${report.gradeLabel}) · Tiempo: ${report.durationText} · Errores: ${report.mistakes} · Pistas: ${report.hintsUsed || 0}`,
+      `Nota global: ${report.score.toFixed(2).replace('.', ',')} / 10 (${report.gradeLabel}) · Tiempo: ${report.durationText}${report.studyTimeText ? ' · Estudio acumulado: ' + report.studyTimeText : ''} · Errores: ${report.mistakes} · Pistas: ${report.hintsUsed || 0}`,
       `CE: ${ceLine}`,
       `Verificación: ${buildVerifyToken(report)}`
     ].join('\n');
@@ -507,7 +510,7 @@
   function buildCsvString(report) {
     const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
     const rows = [
-      ['Alumno/a', 'Grupo', 'Nivel', 'Modulo', 'Nota_Global', 'Calificacion', 'Duracion', 'Errores', 'Pistas', 'Fecha', 'Codigo_HWSIM'].map(esc).join(';'),
+      ['Alumno/a', 'Grupo', 'Nivel', 'Modulo', 'Nota_Global', 'Calificacion', 'Duracion', 'Tiempo_Estudio_Acumulado', 'Errores', 'Pistas', 'Fecha', 'Codigo_HWSIM'].map(esc).join(';'),
       [
         report.studentName,
         report.studentGroup || '',
@@ -516,6 +519,7 @@
         report.score.toFixed(2).replace('.', ','),
         report.gradeLabel,
         report.durationText,
+        report.studyTimeText || '0 s',
         report.mistakes,
         report.hintsUsed || 0,
         report.completedAtDisplay,

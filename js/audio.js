@@ -99,6 +99,41 @@
     /** Clásico pitido corto POST OK (1000 Hz) al arrancar el equipo. */
     postBeep() {
       tone(1000, 0.18, 'square', 0.06, 0.05);
+    },
+    /**
+     * Reproduce un patrón sintético de códigos de pitidos POST para el Modo Averías.
+     * @param {'none'|'ok'|'ram_3long'|'vga_1long_2short'|'cpu_continuous'|'overheat_siren'} pattern
+     */
+    beepCode(pattern) {
+      if (pattern === 'none') return;
+      if (pattern === 'ok') {
+        this.postBeep();
+        return;
+      }
+      if (pattern === 'ram_3long') {
+        tone(880, 0.42, 'square', 0.065, 0.06);
+        tone(880, 0.42, 'square', 0.065, 0.62);
+        tone(880, 0.42, 'square', 0.065, 1.18);
+        return;
+      }
+      if (pattern === 'vga_1long_2short') {
+        tone(950, 0.45, 'square', 0.065, 0.06);
+        tone(950, 0.16, 'square', 0.065, 0.65);
+        tone(950, 0.16, 'square', 0.065, 0.92);
+        return;
+      }
+      if (pattern === 'cpu_continuous') {
+        for (let i = 0; i < 5; i += 1) {
+          tone(740, 0.14, 'square', 0.06, 0.06 + i * 0.22);
+        }
+        return;
+      }
+      if (pattern === 'overheat_siren') {
+        tone(1100, 0.22, 'sawtooth', 0.055, 0.05);
+        tone(760, 0.22, 'sawtooth', 0.055, 0.3);
+        tone(1100, 0.22, 'sawtooth', 0.055, 0.55);
+        tone(760, 0.22, 'sawtooth', 0.055, 0.8);
+      }
     }
   };
 })(window);

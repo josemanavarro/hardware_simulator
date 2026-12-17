@@ -6,18 +6,22 @@
  *   Evento DOM / Callback de módulo -> Mutación de `state` -> `renderAll()`
  *
  * Modos de ejecución (`state.mode`):
- *  - `'learn'`  : Montaje guiado en 9 fases con pistas, instrucciones, salto de
- *                 fase, fichas ampliadas (`learn-details.js`) y Visor 3D.
- *  - `'exam'`   : Evaluación cronometrada sin salto de fase ni instrucciones,
- *                 navegación secuencial estricta (`maxReachedPhaseIndex`), registro
- *                 de errores/pistas por `stepId` y generación de PDF oficial
- *                 según normativa BOJA Andalucía (`curriculum-andalucia.js` + `pdf-report.js`).
- *  - `'explore'`: Banco de estudio libre con 12 fichas, hotspots y mini-tests (`explore.js`).
+ *  - `'learn'`       : Montaje guiado en 9 fases con pistas, instrucciones, salto
+ *                      de fase, Benchmarks, Glosario/Test 50 preguntas, Progreso,
+ *                      fichas ampliadas (`learn-details.js`) y Visor 3D.
+ *  - `'exam'`        : Evaluación cronometrada sin salto de fase ni instrucciones,
+ *                      navegación secuencial estricta (`maxReachedPhaseIndex`),
+ *                      registro de errores/pistas por `stepId`, envío SCORM 1.2
+ *                      y generación de PDF/CSV oficial (`curriculum-andalucia.js` + `pdf-report.js`).
+ *  - `'explore'`     : Banco de estudio libre con 12 fichas, hotspots y mini-tests (`explore.js`).
+ *  - `'troubleshoot'`: Taller independiente de 7 averías con pitidos POST y LEDs (`troubleshoot.js`).
+ *  - `'psucalc'`     : Calculadora independiente de potencia PSU, 80 Plus y SAI (`psu-calc.js`).
  *
  * Dependencias previas obligatorias en `window.PCSim`:
- *  `LEVELS`, `VIEWS`, `Curriculum`, `Audio`, `PHASES`, `RAM_SLOTS`,
+ *  `SCORM`, `LEVELS`, `VIEWS`, `Curriculum`, `Audio`, `PHASES`, `RAM_SLOTS`,
  *  `CableConnectors`, `LEARN_DETAILS`, `Viewer3D`, `UEFI`, `OSInstaller`,
- *  `Compatibility`, `Explore`, `PdfReport`, `Stage`.
+ *  `Compatibility`, `Explore`, `Troubleshoot`, `PsuCalc`, `Benchmarks`,
+ *  `StudyHub`, `PdfReport`, `Stage`.
  * ============================================================================
  */
 (function (global) {
@@ -50,6 +54,8 @@
     uefi: null,                   // Estado interactivo de la Fase 8 (creado por PCSim.UEFI)
     os: null,                     // Estado interactivo de la Fase 9 (creado por PCSim.OSInstaller)
     explore: null,                // Estado interactivo del Modo EXPLORAR (PCSim.Explore)
+    troubleshoot: null,           // Estado interactivo del Modo AVERÍAS (PCSim.Troubleshoot)
+    psucalc: null,                // Estado interactivo del Modo CALC. PSU/SAI (PCSim.PsuCalc)
     exam: {
       studentName: '',
       studentGroup: '',
@@ -64,12 +70,14 @@
       lastReport: null            // Último informe compilado listo para descargar en PDF/CSV
     },
     boardMode: false,             // Modo Pizarra Digital / Proyector (alto contraste)
+    colorblindMode: false,        // Modo accesible daltonismo (tramas y símbolos)
     showAirflow: false,           // Animación didáctica de flujo de aire térmico (solo Modo Aprender)
     toastTimer: null
   };
 
   const LEARN_STORAGE_KEY = 'hwsim_learn_session_v1';
   const BOARD_STORAGE_KEY = 'hwsim_board_mode';
+  const COLORBLIND_STORAGE_KEY = 'hwsim_colorblind_mode';
 
   /* ============== PERSISTENCIA MODO APRENDER, MODO PIZARRA Y ALEATORIEDAD EXAMEN ============== */
   function mulberry32(seed) {
@@ -230,6 +238,20 @@
     } catch (_) { /* noop */ }
   }
 
+  function setColorblindMode(enabled) {
+    state.colorblindMode = !!enabled;
+    document.body.classList.toggle('colorblind-mode', state.colorblindMode);
+    const btn = document.getElementById('btn-colorblind-mode');
+    if (btn) {
+      btn.classList.toggle('active', state.colorblindMode);
+      btn.setAttribute('aria-pressed', String(state.colorblindMode));
+      btn.textContent = state.colorblindMode ? '👁 Daltonismo ON' : '👁 Daltonismo';
+    }
+    try {
+      global.localStorage.setItem(COLORBLIND_STORAGE_KEY, state.colorblindMode ? '1' : '0');
+    } catch (_) { /* noop */ }
+  }
+
   function copyTextToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
@@ -363,19 +385,32 @@
   function updateGlobalMetrics() {
     const isExam = state.mode === 'exam';
     const isExplore = state.mode === 'explore';
+    const isTroubleshoot = state.mode === 'troubleshoot';
+    const isPsuCalc = state.mode === 'psucalc';
+    const isLearn = state.mode === 'learn';
+    const isStandalone = isExplore || isTroubleshoot || isPsuCalc;
+
+    if (PCSim.SCORM) PCSim.SCORM.setActiveMode(state.mode);
 
     let pct = 0;
+    let progressLabel = '0%';
     if (isExplore && state.explore) {
       pct = Math.round((state.explore.visitedIds.size / PCSim.Explore.ITEMS.length) * 100);
+      progressLabel = `${state.explore.visitedIds.size}/${PCSim.Explore.ITEMS.length}`;
+    } else if (isTroubleshoot && state.troubleshoot && PCSim.Troubleshoot) {
+      pct = Math.round((state.troubleshoot.solvedIds.size / PCSim.Troubleshoot.CASES.length) * 100);
+      progressLabel = `${state.troubleshoot.solvedIds.size}/${PCSim.Troubleshoot.CASES.length}`;
+    } else if (isPsuCalc) {
+      pct = 100;
+      progressLabel = 'Taller';
     } else {
       const total = getAllStepsCount();
       pct = Math.round((state.completedSteps.size / total) * 100);
+      progressLabel = `${pct}%`;
     }
 
     document.getElementById('global-progress-fill').style.width = `${pct}%`;
-    document.getElementById('global-progress-text').textContent = isExplore && state.explore
-      ? `${state.explore.visitedIds.size}/${PCSim.Explore.ITEMS.length}`
-      : `${pct}%`;
+    document.getElementById('global-progress-text').textContent = progressLabel;
     document.getElementById('mistakes-count').textContent = String(state.mistakes);
 
     const lvlBtn = document.getElementById('btn-change-level');
@@ -385,6 +420,21 @@
     const shell = document.getElementById('app-shell');
     shell.classList.toggle('exam-mode', isExam);
     shell.classList.toggle('explore-mode', isExplore);
+    shell.classList.toggle('troubleshoot-mode', isTroubleshoot);
+    shell.classList.toggle('psucalc-mode', isPsuCalc);
+
+    // Estado activo en los 5 botones del panel lateral
+    const btnMap = {
+      'btn-mode-learn': isLearn,
+      'btn-mode-test': isExam,
+      'btn-mode-explore': isExplore,
+      'btn-mode-troubleshoot': isTroubleshoot,
+      'btn-mode-psucalc': isPsuCalc
+    };
+    Object.entries(btnMap).forEach(([id, active]) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('active', active);
+    });
 
     document.getElementById('exam-timer-chip').classList.toggle('hidden', !isExam);
     const hintsChip = document.getElementById('exam-hints-chip');
@@ -394,33 +444,47 @@
     }
 
     const guideBtn = document.getElementById('btn-connectors-guide');
-    if (guideBtn) {
-      guideBtn.classList.toggle('hidden', state.mode !== 'learn');
-    }
+    if (guideBtn) guideBtn.classList.toggle('hidden', !isLearn);
+    const benchBtn = document.getElementById('btn-benchmarks');
+    if (benchBtn) benchBtn.classList.toggle('hidden', !isLearn);
+    const studyBtn = document.getElementById('btn-study-hub');
+    if (studyBtn) studyBtn.classList.toggle('hidden', !isLearn);
     const compatBtn = document.getElementById('btn-compat-challenge');
-    if (compatBtn) {
-      compatBtn.classList.toggle('hidden', state.mode === 'exam');
-    }
+    if (compatBtn) compatBtn.classList.toggle('hidden', isExam || isTroubleshoot || isPsuCalc);
     const airflowBtn = document.getElementById('btn-airflow');
     if (airflowBtn) {
-      const showAirBtn = state.mode === 'learn' && state.currentView === 'case_interior';
+      const showAirBtn = isLearn && state.currentView === 'case_interior';
       airflowBtn.classList.toggle('hidden', !showAirBtn);
       airflowBtn.classList.toggle('active', !!state.showAirflow);
       airflowBtn.setAttribute('aria-pressed', String(!!state.showAirflow));
     }
     // En Modo Examen el botón Pista SÍ está disponible (registrando penalización en el criterio correspondiente)
     const hintBtn = document.getElementById('btn-hint');
-    hintBtn.classList.toggle('hidden', isExplore);
+    hintBtn.classList.toggle('hidden', isStandalone);
     hintBtn.textContent = isExam ? '💡 Pista (−pts)' : '💡 Pista';
     hintBtn.title = isExam
       ? 'Solicitar pista (penaliza la nota del criterio de evaluación asociado)'
       : 'Mostrar pista del siguiente paso';
-    document.getElementById('btn-skip-phase').classList.toggle('hidden', isExam || isExplore);
+    document.getElementById('btn-skip-phase').classList.toggle('hidden', isExam || isStandalone);
 
-    document.getElementById('tag-mode-learn').textContent = state.mode === 'learn' ? 'Activo' : 'Montar';
+    document.getElementById('tag-mode-learn').textContent = isLearn ? 'Activo' : 'Montar';
     document.getElementById('tag-mode-test').textContent = isExam ? 'En curso' : 'PDF Moodle';
     document.getElementById('tag-mode-explore').textContent = isExplore ? 'Activo' : `${PCSim.Explore.ITEMS.length} fichas`;
-    document.getElementById('mat-tab-title').textContent = isExplore ? 'CATÁLOGO DE COMPONENTES' : 'ALFOMBRILLA ANTIESTÁTICA';
+    const tsTag = document.getElementById('tag-mode-troubleshoot');
+    if (tsTag && PCSim.Troubleshoot) {
+      const prog = PCSim.Troubleshoot.getProgress();
+      tsTag.textContent = isTroubleshoot ? 'Activo' : `${prog.solved}/${prog.total} casos`;
+    }
+    const psuTag = document.getElementById('tag-mode-psucalc');
+    if (psuTag) psuTag.textContent = isPsuCalc ? 'Activo' : '80 Plus';
+
+    document.getElementById('mat-tab-title').textContent = isExplore
+      ? 'CATÁLOGO DE COMPONENTES'
+      : isTroubleshoot
+      ? 'CASOS DE AVERÍAS EN TALLER'
+      : isPsuCalc
+      ? 'PERFILES RÁPIDOS DE EQUIPOS'
+      : 'ALFOMBRILLA ANTIESTÁTICA';
   }
 
   /* ============== RENDERIZADO DEL ACORDEÓN ESTILO CISCO ============== */
@@ -444,6 +508,59 @@
         btn.addEventListener('click', () => selectExploreItem(item.id));
         list.appendChild(btn);
       });
+      container.appendChild(list);
+      return;
+    }
+
+    if (state.mode === 'troubleshoot' && PCSim.Troubleshoot) {
+      if (!state.troubleshoot) state.troubleshoot = PCSim.Troubleshoot.createInitialState();
+      const list = document.createElement('div');
+      list.className = 'explore-sidebar-list';
+      PCSim.Troubleshoot.CASES.forEach((c) => {
+        const isActive = state.troubleshoot.selectedCaseId === c.id;
+        const isSolved = state.troubleshoot.solvedIds.has(c.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `exp-nav-btn${isActive ? ' active' : ''}${isSolved ? ' visited' : ''}`;
+        btn.innerHTML = `
+          <span>${c.code} · ${c.shortTitle}</span>
+          <span class="exp-nav-cat">${isSolved ? '✓ ' : ''}${c.level}</span>
+        `;
+        btn.addEventListener('click', () => {
+          PCSim.Troubleshoot.selectCase(state, c.id);
+          PCSim.Audio.rotate();
+          renderAll();
+        });
+        list.appendChild(btn);
+      });
+      container.appendChild(list);
+      return;
+    }
+
+    if (state.mode === 'psucalc' && PCSim.PsuCalc) {
+      if (!state.psucalc) state.psucalc = PCSim.PsuCalc.createInitialState();
+      const list = document.createElement('div');
+      list.className = 'explore-sidebar-list';
+      PCSim.PsuCalc.PRESETS.forEach((p) => {
+        const isActive = state.psucalc.activePresetId === p.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `exp-nav-btn${isActive ? ' active' : ''}`;
+        btn.innerHTML = `
+          <span>${p.shortTitle}</span>
+          <span class="exp-nav-cat">Preset</span>
+        `;
+        btn.addEventListener('click', () => {
+          PCSim.PsuCalc.applyPreset(state, p.id);
+          PCSim.Audio.rotate();
+          renderAll();
+        });
+        list.appendChild(btn);
+      });
+      const note = document.createElement('div');
+      note.className = 'psu-sidebar-note';
+      note.innerHTML = '<strong>Fórmulas rápidas</strong><span>P<sub>AC</sub> = P<sub>DC</sub> / η (80 Plus)</span><span>S (VA) = P<sub>AC</sub> / cos φ</span><span>I<sub>+12V</sub> = P<sub>+12V</sub> / 12 V</span>';
+      list.appendChild(note);
       container.appendChild(list);
       return;
     }
@@ -575,6 +692,59 @@
       return;
     }
 
+    if (state.mode === 'troubleshoot' && PCSim.Troubleshoot) {
+      if (!state.troubleshoot) state.troubleshoot = PCSim.Troubleshoot.createInitialState();
+      PCSim.Troubleshoot.CASES.forEach((c) => {
+        const selected = state.troubleshoot.selectedCaseId === c.id;
+        const solved = state.troubleshoot.solvedIds.has(c.id);
+        const card = document.createElement('div');
+        card.className = `part-card${selected ? ' selected' : ''}`;
+        card.style.cursor = 'pointer';
+        card.title = `${c.code}: ${c.title}`;
+        card.innerHTML = `
+          ${solved ? '<span class="part-card-badge" style="background:#16a34a;color:#fff">✓</span>' : ''}
+          <div class="part-card-thumb" style="font-size:20px;font-weight:800;color:#7dd3fc">${c.code}</div>
+          <div class="part-card-label">${c.shortTitle}</div>
+        `;
+        card.addEventListener('click', () => {
+          PCSim.Troubleshoot.selectCase(state, c.id);
+          PCSim.Audio.rotate();
+          renderAll();
+        });
+        tray.appendChild(card);
+      });
+      updateStageHintBar();
+      return;
+    }
+
+    if (state.mode === 'psucalc' && PCSim.PsuCalc) {
+      if (!state.psucalc) state.psucalc = PCSim.PsuCalc.createInitialState();
+      const presetImg = {
+        office_fpb: 'assets/parts/psu.png',
+        gaming_smr: 'assets/parts/gpu.png',
+        server_asir: 'assets/parts/ups_sai.png'
+      };
+      PCSim.PsuCalc.PRESETS.forEach((p) => {
+        const selected = state.psucalc.activePresetId === p.id;
+        const card = document.createElement('div');
+        card.className = `part-card${selected ? ' selected' : ''}`;
+        card.style.cursor = 'pointer';
+        card.title = p.desc;
+        card.innerHTML = `
+          <div class="part-card-thumb"><img src="${presetImg[p.id] || 'assets/parts/psu.png'}" alt="${p.shortTitle}" /></div>
+          <div class="part-card-label">${p.shortTitle}</div>
+        `;
+        card.addEventListener('click', () => {
+          PCSim.PsuCalc.applyPreset(state, p.id);
+          PCSim.Audio.rotate();
+          renderAll();
+        });
+        tray.appendChild(card);
+      });
+      updateStageHintBar();
+      return;
+    }
+
     const phase = getCurrentPhase();
 
     phase.steps.forEach((step) => {
@@ -689,6 +859,20 @@
       const item = PCSim.Explore.ITEMS.find((i) => i.id === state.explore.selectedItemId);
       hintEl.textContent = `Explorando: ${item ? item.title : 'Componentes'} (${state.explore.visitedIds.size}/${PCSim.Explore.ITEMS.length} revisados)`;
       matText.textContent = 'Haz clic en cualquier componente para estudiar sus partes y hacer su mini-test';
+      return;
+    }
+
+    if (state.mode === 'troubleshoot' && PCSim.Troubleshoot) {
+      const c = PCSim.Troubleshoot.CASES.find((x) => x.id === state.troubleshoot?.selectedCaseId);
+      const solved = state.troubleshoot ? state.troubleshoot.solvedIds.size : 0;
+      hintEl.textContent = `Taller de Averías: ${c ? c.code + ' · ' + c.shortTitle : ''} (${solved}/${PCSim.Troubleshoot.CASES.length} resueltas)`;
+      matText.textContent = 'Enciende el PC, escucha los pitidos POST, revisa los 4 LEDs EZ-Debug e inspecciona cada zona';
+      return;
+    }
+
+    if (state.mode === 'psucalc') {
+      hintEl.textContent = 'Calculadora eléctrica: ajusta componentes, certificación 80 Plus y factor de potencia del SAI';
+      matText.textContent = 'Carga un perfil rápido (Oficina FPB / Gaming SMR / Servidor ASIR) o personaliza los componentes arriba';
       return;
     }
 
@@ -1703,6 +1887,7 @@
       mistakes: state.mistakes,
       hintsUsed: state.hintsUsed,
       durationText: formatDuration(elapsedSec),
+      studyTimeText: PCSim.SCORM ? PCSim.SCORM.getUsageStats().formattedTotal : '',
       completedAtIso: now.toISOString(),
       completedAtDisplay,
       phasesSummary: PCSim.PHASES.map((p) => ({
@@ -1770,6 +1955,7 @@
     if (isExam) {
       const report = buildExamReport(elapsedSec);
       state.exam.lastReport = report;
+      if (PCSim.SCORM) PCSim.SCORM.reportExamResult(report);
       const passed = report.score >= 5.0;
 
       topbarTitle.textContent = `HARDWARE SIMULATOR — MÓD. ${report.moduleCode} · INFORME MOODLE (ANDALUCÍA)`;
@@ -2119,15 +2305,40 @@
     stopExamTimer();
     state.mode = 'explore';
     if (!state.explore) state.explore = PCSim.Explore.createInitialState();
-    document.getElementById('difficulty-modal').classList.remove('active');
-    document.getElementById('exam-start-modal').classList.remove('active');
-    document.getElementById('post-modal').classList.remove('active');
-    const cgModal = document.getElementById('connectors-guide-modal');
-    if (cgModal) cgModal.classList.remove('active');
-    const cpModal = document.getElementById('compat-modal');
-    if (cpModal) cpModal.classList.remove('active');
+    ['difficulty-modal', 'exam-start-modal', 'post-modal', 'connectors-guide-modal', 'compat-modal', 'bench-modal', 'study-modal'].forEach((id) => {
+      const m = document.getElementById(id);
+      if (m) m.classList.remove('active');
+    });
     renderAll();
     showToast('info', 'Modo Explorar activo: haz clic en los puntos numerados y responde las preguntas rápidas.', 4200);
+  }
+
+  function openTroubleshootMode() {
+    closeAlignWidget();
+    closeCableAlignModal();
+    stopExamTimer();
+    state.mode = 'troubleshoot';
+    if (!state.troubleshoot && PCSim.Troubleshoot) state.troubleshoot = PCSim.Troubleshoot.createInitialState();
+    ['difficulty-modal', 'exam-start-modal', 'post-modal', 'connectors-guide-modal', 'compat-modal', 'bench-modal', 'study-modal'].forEach((id) => {
+      const m = document.getElementById(id);
+      if (m) m.classList.remove('active');
+    });
+    renderAll();
+    showToast('info', 'Modo Averías activo: enciende el PC, interpreta pitidos POST/LEDs e inspecciona el equipo.', 4200);
+  }
+
+  function openPsuCalcMode() {
+    closeAlignWidget();
+    closeCableAlignModal();
+    stopExamTimer();
+    state.mode = 'psucalc';
+    if (!state.psucalc && PCSim.PsuCalc) state.psucalc = PCSim.PsuCalc.createInitialState();
+    ['difficulty-modal', 'exam-start-modal', 'post-modal', 'connectors-guide-modal', 'compat-modal', 'bench-modal', 'study-modal'].forEach((id) => {
+      const m = document.getElementById(id);
+      if (m) m.classList.remove('active');
+    });
+    renderAll();
+    showToast('info', 'Calculadora PSU/SAI activa: analiza raíles +12 V, certificación 80 Plus y autonomía de SAI.', 4200);
   }
 
   function selectExploreItem(itemId) {
@@ -2163,7 +2374,9 @@
       onOsStepSync: (msg) => syncOsSteps(msg),
       onOsError: (msg, stepId) => recordMistake(msg, stepId),
       onOsComplete: () => handleOsComplete(),
-      onExploreChanged: () => renderAll()
+      onExploreChanged: () => renderAll(),
+      onTroubleshootChanged: () => renderAll(),
+      onPsuCalcChanged: () => renderAll()
     });
     saveLearnSession();
   }
@@ -2214,11 +2427,18 @@
       showToast('info', 'Sesión anterior descartada.');
     });
 
-    // Modo Pizarra Digital / Proyector (Sprint 1)
+    // Modo Pizarra Digital / Proyector (Sprint 1) y Modo Daltonismo (Sprint 9)
     document.getElementById('btn-board-mode').addEventListener('click', () => {
       setBoardMode(!state.boardMode);
       showToast('info', state.boardMode ? 'Modo Pizarra Digital activado (mayor tamaño y contraste).' : 'Modo Pizarra Digital desactivado.');
     });
+    const cbBtn = document.getElementById('btn-colorblind-mode');
+    if (cbBtn) {
+      cbBtn.addEventListener('click', () => {
+        setColorblindMode(!state.colorblindMode);
+        showToast('info', state.colorblindMode ? 'Modo Daltonismo activado: tramas y símbolos añadidos a voltajes, particiones y estados.' : 'Modo Daltonismo desactivado.');
+      });
+    }
 
     // Ficha imprimible de Conectores y Voltajes (Sprint 1)
     document.getElementById('btn-print-connectors').addEventListener('click', () => {
@@ -2263,6 +2483,18 @@
     document.getElementById('btn-compat-challenge').addEventListener('click', () => {
       if (PCSim.Compatibility) PCSim.Compatibility.open();
     });
+    const benchBtn = document.getElementById('btn-benchmarks');
+    if (benchBtn) {
+      benchBtn.addEventListener('click', () => {
+        if (state.mode === 'learn' && PCSim.Benchmarks) PCSim.Benchmarks.open(state);
+      });
+    }
+    const studyBtn = document.getElementById('btn-study-hub');
+    if (studyBtn) {
+      studyBtn.addEventListener('click', () => {
+        if (state.mode === 'learn' && PCSim.StudyHub) PCSim.StudyHub.open(state);
+      });
+    }
     document.getElementById('btn-airflow').addEventListener('click', () => {
       state.showAirflow = !state.showAirflow;
       PCSim.Audio.rotate();
@@ -2317,6 +2549,14 @@
 
     // Atajos de teclado para la ruleta, Visor 3D, guía de conectores, compatibilidad y tecla F10 en UEFI
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('study-modal')?.classList.contains('active')) {
+        if (PCSim.StudyHub) PCSim.StudyHub.close();
+        return;
+      }
+      if (e.key === 'Escape' && document.getElementById('bench-modal')?.classList.contains('active')) {
+        if (PCSim.Benchmarks) PCSim.Benchmarks.close();
+        return;
+      }
       if (e.key === 'Escape' && document.getElementById('compat-modal').classList.contains('active')) {
         if (PCSim.Compatibility) PCSim.Compatibility.close();
         return;
@@ -2388,6 +2628,15 @@
       openExploreMode();
     });
 
+    const tsModeBtn = document.getElementById('btn-mode-troubleshoot');
+    if (tsModeBtn) {
+      tsModeBtn.addEventListener('click', () => openTroubleshootMode());
+    }
+    const psuModeBtn = document.getElementById('btn-mode-psucalc');
+    if (psuModeBtn) {
+      psuModeBtn.addEventListener('click', () => openPsuCalcMode());
+    }
+
     // Cierre de modales genéricos
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2427,11 +2676,15 @@
 
   /** Arranca la aplicación una vez cargado el DOM inicializando UEFI, SO-Linux, Explorar, Pizarra y listeners. */
   document.addEventListener('DOMContentLoaded', () => {
+    if (PCSim.SCORM) PCSim.SCORM.init();
     state.uefi = PCSim.UEFI.createInitialState(state.levelId);
     state.os = PCSim.OSInstaller.createInitialState(state.levelId);
     state.explore = PCSim.Explore.createInitialState();
+    if (PCSim.Troubleshoot) state.troubleshoot = PCSim.Troubleshoot.createInitialState();
+    if (PCSim.PsuCalc) state.psucalc = PCSim.PsuCalc.createInitialState();
     try {
       if (global.localStorage.getItem(BOARD_STORAGE_KEY) === '1') setBoardMode(true);
+      if (global.localStorage.getItem(COLORBLIND_STORAGE_KEY) === '1') setColorblindMode(true);
     } catch (_) { /* noop */ }
     initEvents();
     renderResumeBanner();

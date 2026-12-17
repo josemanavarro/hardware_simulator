@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest identifier="com.hardwaresimulator.pcmoderno.scorm12" version="2.0"
+  xmlns="http://www.imsproject.org/xsd/imscp_rootv1p1p2"
+  xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_rootv1p2"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.imsproject.org/xsd/imscp_rootv1p1p2 imscp_rootv1p1p2.xsd
+                      http://www.adlnet.org/xsd/adlcp_rootv1p2 adlcp_rootv1p2.xsd">
+  <metadata>
+    <schema>ADL SCORM</schema>
+    <schemaversion>1.2</schemaversion>
+  </metadata>
+  <organizations default="org_hwsim">
+    <organization identifier="org_hwsim">
+      <title>Hardware Simulator v2.0 — Montaje PC, UEFI, SO-Linux, Averías y PSU/SAI (FPB / SMR / ASIR)</title>
+      <item identifier="item_hwsim_main" identifierref="res_hwsim_main" isvisible="true">
+        <title>Simulador Interactivo de Montaje de Equipos, Taller de Averías y Calculadora PSU/SAI</title>
+        <adlcp:masteryscore>5</adlcp:masteryscore>
+      </item>
+    </organization>
+  </organizations>
+  <resources>
+    <resource identifier="res_hwsim_main" type="webcontent" adlcp:scormtype="sco" href="index.html">
+      <file href="index.html" />
+      <file href="verificador.html" />
+      <file href="css/styles.css" />
+      <file href="js/scorm.js" />
+      <file href="js/config.js" />
+      <file href="js/curriculum-andalucia.js" />
+      <file href="js/audio.js" />
+      <file href="js/phases.js" />
+      <file href="js/cable-connectors.js" />
+      <file href="js/learn-details.js" />
+      <file href="js/viewer3d.js" />
+      <file href="js/uefi.js" />
+      <file href="js/os-installer.js" />
+      <file href="js/compatibility.js" />
+      <file href="js/explore.js" />
+      <file href="js/troubleshoot.js" />
+      <file href="js/psu-calc.js" />
+      <file href="js/benchmarks.js" />
+      <file href="js/study-hub.js" />
+      <file href="js/pdf-report.js" />
+      <file href="js/stage.js" />
+      <file href="js/app.js" />
+      <file href="assets/logo-retro-pc.svg" />
+      <file href="assets/stages/stage_case_interior.jpg" />
+      <file href="assets/stages/stage_case_rear.jpg" />
+      <file href="assets/stages/stage_motherboard_top.jpg" />
+      <file href="assets/parts/cable_atx24.png" />
+      <file href="assets/parts/cable_dp.png" />
+      <file href="assets/parts/cable_eps8.png" />
+      <file href="assets/parts/cable_ethernet.png" />
+      <file href="assets/parts/cable_fpanel.png" />
+      <file href="assets/parts/cable_hd_audio.png" />
+      <file href="assets/parts/cable_pcie8.png" />
+      <file href="assets/parts/cable_power.png" />
+      <file href="assets/parts/cable_sata_data.png" />
+      <file href="assets/parts/cable_sata_pwr.png" />
+      <file href="assets/parts/cable_sys_fan.png" />
+      <file href="assets/parts/cable_usb.png" />
+      <file href="assets/parts/cable_usb3.png" />
+      <file href="assets/parts/cooler.png" />
+      <file href="assets/parts/cpu.png" />
+      <file href="assets/parts/gpu.png" />
+      <file href="assets/parts/io_shield.png" />
+      <file href="assets/parts/m2_ssd.png" />
+      <file href="assets/parts/motherboard.png" />
+      <file href="assets/parts/psu.png" />
+      <file href="assets/parts/ram.png" />
+      <file href="assets/parts/screws.png" />
+      <file href="assets/parts/side_panel.png" />
+      <file href="assets/parts/ssd_sata.png" />
+      <file href="assets/parts/thermal_paste.png" />
+      <file href="assets/parts/ups_sai.png" />
+    </resource>
+  </resources>
+</manifest>

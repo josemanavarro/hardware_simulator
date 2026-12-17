@@ -131,10 +131,29 @@
     }
   ];
 
+  const COMPAT_STORAGE_KEY = 'hwsim_compat_v1';
+
+  function loadSolved() {
+    try {
+      const raw = global.localStorage.getItem(COMPAT_STORAGE_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr);
+      }
+    } catch (_) { /* noop */ }
+    return new Set();
+  }
+
+  function saveSolved(setObj) {
+    try {
+      global.localStorage.setItem(COMPAT_STORAGE_KEY, JSON.stringify(Array.from(setObj)));
+    } catch (_) { /* noop */ }
+  }
+
   let currentIdx = 0;
   let pickedPartIdx = null;
   let pickedOptionIdx = null;
-  let solvedIds = new Set();
+  let solvedIds = loadSolved();
   let mistakes = 0;
 
   function render() {
@@ -257,6 +276,7 @@
         pickedOptionIdx = idx;
         if (c.options[idx] && c.options[idx].ok) {
           solvedIds.add(c.id);
+          saveSolved(solvedIds);
           if (PCSim.Audio) PCSim.Audio.phaseComplete();
         } else {
           mistakes += 1;
@@ -271,11 +291,14 @@
     const reset = body.querySelector('#compat-reset');
     if (prev) prev.addEventListener('click', () => { if (currentIdx > 0) { currentIdx -= 1; pickedPartIdx = null; pickedOptionIdx = null; render(); } });
     if (next) next.addEventListener('click', () => { if (currentIdx < CASES.length - 1) { currentIdx += 1; pickedPartIdx = null; pickedOptionIdx = null; render(); } });
-    if (reset) reset.addEventListener('click', () => { currentIdx = 0; pickedPartIdx = null; pickedOptionIdx = null; solvedIds.clear(); mistakes = 0; render(); });
+    if (reset) reset.addEventListener('click', () => { currentIdx = 0; pickedPartIdx = null; pickedOptionIdx = null; solvedIds.clear(); saveSolved(solvedIds); mistakes = 0; render(); });
   }
 
   PCSim.Compatibility = {
     CASES,
+    getSolvedCount() {
+      return solvedIds.size;
+    },
     open() {
       render();
       const modal = document.getElementById('compat-modal');

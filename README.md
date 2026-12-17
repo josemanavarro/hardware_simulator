@@ -15,10 +15,12 @@
 
 * **100 % estático y offline**: sin servidor, sin Node.js, sin compilación y sin dependencias externas (funciona abriendo `index.html` en local, desde **GitHub Pages** o subido a **Moodle**).
 * **Compatible con ratón, touchpad, tablet y pizarra digital**: admite tanto *arrastrar y soltar* como *clic en componente → clic en destino*.
-* **3 modos de trabajo completos**:
-  * 🟦 **APRENDER**: montaje guiado en **9 fases** con autoguardado automático en `localStorage`, **Modo Pizarra Digital (`📺 Pizarra`)**, fichas didácticas ampliadas, ejemplos comerciales actuales, botón de pistas, instrucciones paso a paso, **vista ampliada de inspección y orientación de cabezales/conectores al colocar cables**, **guía interactiva e imprimible de conectores, voltajes (ATX/AC/DC) y señales de información** (`⚡ Conectores y voltajes`), **animación didáctica de flujo de aire térmico (`🌬 Flujo aire`)**, **Reto de Compatibilidad Hardware** (6 presupuestos reales), asistente completo de **instalación y verificación en terminal de SO-Linux 24.04 LTS**, animaciones de colocación (CPU + tapa/palanca de socket, tornillos con destornillador, cables origen → destino) y **visor 3D interactivo 360°** para los **9 componentes clave**.
-  * 🟨 **EXAMEN (Criterios de Evaluación Andalucía + PDF/CSV Moodle + Verificador Docente)**: evaluación cronometrada con variaciones aleatorias por intento (ángulos, orden inicial Boot UEFI y subred IPv4 en ASIR), sin instrucciones ni salto de fase y con navegación secuencial estricta. Califica **cada Criterio de Evaluación oficial de la normativa andaluza (BOJA)**, permitiendo descargar el **informe PDF oficial**, exportar **CSV / copiar resumen CE** para Séneca/Moodle y comprobar la autenticidad del código `HWSIM-...` offline mediante **`verificador.html`**.
+* **5 modos de trabajo independientes**:
+  * 🟦 **APRENDER**: montaje guiado en **9 fases** con autoguardado automático en `localStorage`, **Modo Pizarra Digital (`📺 Pizarra`)**, **Modo Daltonismo (`👁 Daltonismo`)**, fichas didácticas ampliadas, ejemplos comerciales actuales, botón de pistas, instrucciones paso a paso, **vista ampliada de inspección y orientación de cabezales/conectores al colocar cables**, **guía interactiva e imprimible de conectores, voltajes (ATX/AC/DC) y señales de información** (`⚡ Conectores y voltajes`), **animación didáctica de flujo de aire térmico (`🌬 Flujo aire`)**, **Monitor de Sensores, Temperaturas y Benchmarks (`📊 Benchmarks`)**, **Centro de Estudio (`📚 Estudio y Test`: Glosario buscable + Banco de 50 preguntas tipo test + Progreso Global y Tiempo de Estudio)**, **Reto de Compatibilidad Hardware** (6 presupuestos reales), asistente completo de **instalación y laboratorio en terminal de SO-Linux 24.04 LTS**, animaciones de colocación y **visor 3D interactivo 360°** para los **9 componentes clave**.
+  * 🟨 **EXAMEN (Criterios de Evaluación Andalucía + PDF/CSV Moodle + SCORM 1.2 + Verificador Docente)**: evaluación cronometrada con variaciones aleatorias por intento (ángulos, orden inicial Boot UEFI y subred IPv4 en ASIR), sin instrucciones ni salto de fase y con navegación secuencial estricta. Califica **cada Criterio de Evaluación oficial de la normativa andaluza (BOJA)**, registra el **tiempo de estudio acumulado** del alumno, envía automáticamente la nota y el tiempo de uso a **Moodle vía SCORM 1.2**, y permite descargar el **informe PDF oficial**, exportar **CSV / copiar resumen CE** y comprobar la autenticidad del código `HWSIM-...` offline mediante **`verificador.html`**.
   * 🟧 **EXPLORAR**: banco interactivo con **12 fichas técnicas**, puntos clicables (*hotspots*) sobre los renders, guía visual para interpretar etiquetas de memoria RAM (tipo, frecuencia/PC5, latencias `CL`, voltaje JEDEC vs XMP/EXPO, ECC), preguntas rápidas de autoevaluación y acceso al **visor 3D 360°**.
+  * 🟥 **AVERÍAS (Taller de Diagnóstico)**: modo independiente con **7 averías reales de taller** (sin corriente, RAM mal asentada, `CPU_PWR` desconectado, vídeo en placa vs GPU, sobrecalentamiento 98 °C, arranque UEFI/SATA y red/UFW en ASIR), con **pitidos POST sintéticos (Web Audio API)**, los 4 LEDs **EZ-Debug** (`CPU`, `DRAM`, `VGA`, `BOOT`) e inspección por zonas.
+  * 🟩 **CALC. PSU/SAI (Taller Eléctrico)**: calculadora interactiva de potencia por raíles (`+12 V` vs `+5 V/+3,3 V`), margen transitorio ATX 3.1, eficiencia **80 Plus** (*Standard / Bronze / Gold / Platinum*), coste eléctrico anual y dimensionado de **SAI / UPS (`W → VA`, autonomía en minutos y PFC Activo)**.
 * **3 niveles de dificultad seleccionables**:
 
 | Característica | FP Básica | SMR | ASIR |
@@ -30,7 +32,7 @@
 | Trampa didáctica HDMI placa vs GPU dedicada | Aviso educativo | Obligatorio GPU | Obligatorio GPU |
 | Orden de seguridad eléctrica (cable AC al final) | Flexible | Recomendado | Obligatorio |
 | UEFI/BIOS (Fase 8) | Reloj asistido, 1º USB, Secure Boot, VT-x | Reloj manual, USB→NVMe, Secure Boot, TPM, clave, VT-x | + `CSM` desactivado, clave robusta y **`VT-d / IOMMU`** |
-| Instalación **SO-Linux** (Fase 9) | Guiado NVMe, DHCP, escritorio, terminal (`lsblk`, `ip a`) | Manual GPT (`EFI`, `/`, `swap`), terminal (`+ free -h`) | GPT avanzado (`+ /home`, **LVM o LUKS**, RAID 1 opt.), **IP fija**, `OpenSSH` y terminal (`+ ssh`, `lscpu`) |
+| Instalación **SO-Linux** (Fase 9) | Guiado NVMe, DHCP, escritorio, terminal (`lsblk`, `ip a`) | Manual GPT (`EFI`, `/`, `swap`), terminal (`+ free -h` y **2ª cuenta con `sudo adduser`**) | GPT avanzado (`+ /home`, **LVM o LUKS**, RAID 1 opt.), **IP fija**, `OpenSSH` y **laboratorio terminal ASIR** (`adduser`, `ufw`, `ss -tulpn`, `chmod`) |
 | Módulo oficial (Normativa Andalucía) | **3029** · Montaje y Mant. de Comp. (*Orden 08/11/2016 BOJA*) | **0221** · MME (*Orden 07/07/2009 BOJA*) | **0371** · FHW (*Orden 19/07/2010 BOJA*) |
 | Evaluación por Criterios (tiempo, errores y pistas) | 8 CE (`RA1–RA3`) · 15 min · −0,80 err / −0,45 pista | 8 CE (`RA1–RA4`) · 13 min · −1,10 err / −0,65 pista | 8 CE (`RA1, RA3, RA5`) · 11 min · −1,35 err / −0,85 pista |
 
@@ -46,7 +48,7 @@
 6. **Cableado Interno**: ATX 24p, CPU EPS 8p, GPU PCIe 8p, SATA alimentación, SATA datos, `SYS_FAN`, USB 3.0, `HD_AUDIO` y `F_PANEL` (con paso intermedio de inspección y orientación del cabezal frente al conector).
 7. **Cierre y Cables Externos**: panel lateral de cristal templado + tornillos → vista trasera → DisplayPort (en GPU), USB, Ethernet RJ-45, cable de corriente AC (todos con inspección y orientación de conector) → interruptor `0 → I` de la PSU → encendido POST.
 8. **Configuración UEFI / BIOS**: pestañas `Main` (fecha y hora), `Boot` (secuencia de arranque y `CSM`), `Security` (`Secure Boot`, `TPM 2.0`, contraseña de administrador), `Advanced` (`VT-x / AMD-V` y `VT-d / IOMMU`) y guardado con `F10` (reinicia arrancando el instalador USB).
-9. **Instalación y Verificación de SO-Linux 24.04 LTS**: asistente interactivo de 7 pasos — idioma/teclado/zona horaria, red cableada `enp3s0` (DHCP o IPv4 estática CIDR), aplicaciones y servicios (`OpenSSH`, utilidades de red, KVM), particionado GPT sobre `/dev/nvme0n1` y `/dev/sda` con `LVM` / `LUKS` / `RAID 1`, cuenta de usuario, instalación animada, arranque **GNU GRUB 2.12 UEFI** y **mini-terminal interactiva** (`lsblk`, `ip a`, `free -h`, `systemctl status ssh`, `lscpu`).
+9. **Instalación y Verificación de SO-Linux 24.04 LTS**: asistente interactivo de 7 pasos — idioma/teclado/zona horaria, red cableada `enp3s0` (DHCP o IPv4 estática CIDR), aplicaciones y servicios (`OpenSSH`, utilidades de red, KVM), particionado GPT sobre `/dev/nvme0n1` y `/dev/sda` con `LVM` / `LUKS` / `RAID 1`, cuenta de usuario, instalación animada, arranque **GNU GRUB 2.12 UEFI** y **mini-terminal interactiva** progresiva (FPB: `lsblk`, `ip a`; SMR: `+ free -h` y 2ª cuenta `sudo adduser`; ASIR: `+ systemctl status ssh`, `sudo adduser`, `ufw enable/allow 22/tcp`, `ss -tulpn`, `chmod`, `ping`, `cat /etc/fstab`, `htop`).
 
 ### 🧊 Componentes con Visor 3D interactivo 360° (9 modelos)
 Placa Base ATX · Procesador (CPU) · Memoria RAM DDR5 · Disipador CPU · Tarjeta Gráfica (GPU) · SSD M.2 NVMe · Disco Duro / SSD SATA 2.5" · **Fuente Modular ATX 3.1 (PSU)** · **Comparativa de Conectores de Potencia (ATX 24p / EPS 4+4 / PCIe 6+2 / 12V-2x6)**.
@@ -73,9 +75,72 @@ Solo con subir el código a un repositorio, GitHub muestra los archivos fuente, 
 1. Descarga el repositorio como ZIP (`Code → Download ZIP`) y descomprímelo.
 2. Haz doble clic en **`index.html`** para abrirlo en Chrome, Edge, Firefox o Safari. No requiere instalación ni servidor.
 
-### Opción 3: Subir directamente a Moodle (sin depender de GitHub)
-1. Comprime todo el contenido de esta carpeta en un archivo `.zip` (con `index.html` en la raíz del ZIP).
-2. En Moodle, añade un recurso **Archivo**, sube el `.zip`, descomprímelo dentro del selector de archivos y marca `index.html` como **Archivo principal**.
+### Opción 3: Subir directamente a Moodle como Paquete SCORM 1.2 (Guía paso a paso)
+
+Esta es la opción recomendada para aulas con Moodle, porque registra de forma automática tanto la **nota del Modo Examen (0–10)** en el libro de calificaciones como el **tiempo real de uso/estudio del alumnado** (`cmi.core.session_time` y `cmi.suspend_data`) para los tres niveles (**FPB**, **SMR** y **ASIR**).
+
+#### 1. Crear el archivo `.zip` SCORM correctamente
+> ⚠️ **Muy importante:** `imsmanifest.xml` e `index.html` deben quedar en la **raíz del archivo `.zip`**, NO dentro de una subcarpeta.
+
+* **En Windows:** entra dentro de la carpeta `simulador-pc-moderno/`, selecciona todos los archivos y subcarpetas (`index.html`, `imsmanifest.xml`, `verificador.html`, `css/`, `js/`, `assets/`), haz clic derecho → **Comprimir en → Archivo ZIP** (por ejemplo `hardware-simulator-v2.0-scorm12.zip`).
+* **En PowerShell (desde dentro de `simulador-pc-moderno/`):**
+  ```powershell
+  Compress-Archive -Path index.html,verificador.html,imsmanifest.xml,css,js,assets -DestinationPath ..\hardware-simulator-v2.0-scorm12.zip -Force
+  ```
+* **En Linux / macOS (desde dentro de `simulador-pc-moderno/`):**
+  ```bash
+  zip -r ../hardware-simulator-v2.0-scorm12.zip index.html verificador.html imsmanifest.xml css js assets
+  ```
+
+#### 2. Subir y configurar la actividad en Moodle
+1. En tu curso de Moodle, activa **Modo de edición** → **Añadir una actividad o un recurso** → **Paquete SCORM**.
+2. Pon un nombre descriptivo (ej. *Simulador de Montaje PC, UEFI y SO-Linux*).
+3. En **Paquete**, arrastra y sube `hardware-simulator-v2.0-scorm12.zip`.
+4. **Configuración recomendada en Moodle:**
+   * **Apariencia → Mostrar paquete:** *Ventana nueva* (recomendado para aprovechar toda la pantalla 16:9 en portátiles y pizarras).
+   * **Calificación → Método de calificación:** *Calificación más alta* · **Calificación máxima:** `10`.
+   * **Gestión de intentos:** *Número de intentos ilimitado* (o los que estipules para examen) · **Calificación de intentos:** *Calificación más alta*.
+   * **Finalización de actividad:** marcar si deseas exigir estado `Aprobado` (`passed`, nota ≥ 5,0).
+5. Pulsa **Guardar cambios y mostrar**.
+
+#### 3. Cómo consultar la nota y comprobar si estudian en Moodle
+* **Libro de calificaciones:** muestra directamente la nota `0–10` obtenida al finalizar el **Modo Examen**.
+* **Informes del paquete SCORM** (pestaña *Informes → Detalles de la pista / Interacciones* dentro de la actividad):
+  * `cmi.core.session_time`: tiempo real activo acumulado por el alumno en el simulador (solo cuenta cuando la pestaña está visible).
+  * `cmi.core.lesson_status`: `incomplete` (solo práctica), `passed` (examen ≥ 5) o `failed` (examen < 5).
+  * `cmi.comments`: resumen enviado al terminar el examen (nivel, nota, tiempo de examen, **tiempo total de estudio acumulado** y código verificable `HWSIM-...`).
+  * `cmi.suspend_data`: desglose en segundos por modo (`learn`, `explore`, `troubleshoot`, `psucalc`, `exam`).
+* **Uso dual (PDF + SCORM):** además del envío automático a Moodle, el alumno puede seguir descargando el **PDF oficial** y el **CSV** (que ahora incluyen el tiempo de estudio acumulado) para verificación offline con `verificador.html`.
+
+*(Si en lugar de SCORM solo quieres enlazar la web sin seguimiento en Moodle, también puedes subir el `.zip` como recurso **Archivo** descomprimido y marcar `index.html` como archivo principal, o enlazar tu URL de GitHub Pages).*
+
+---
+
+## 📋 Historial de versiones (Changelog)
+
+### `v2.0` — Taller Integral, Centro de Estudio y SCORM 1.2 Moodle *(actual)*
+* **Modo independiente `AVERÍAS` (`js/troubleshoot.js`):** 7 casos guiados de diagnóstico y reparación (sin corriente, RAM mal asentada, `CPU_PWR`, vídeo en placa vs GPU, sobrecalentamiento a 98 °C, arranque UEFI/SATA y red/UFW en ASIR) con pitidos POST sintéticos (`Web Audio API`) y los 4 LEDs EZ-Debug (`CPU`, `DRAM`, `VGA`, `BOOT`).
+* **Modo independiente `CALC. PSU/SAI` (`js/psu-calc.js`):** configurador de componentes con desglose `+12 V` vs `+5 V/+3,3 V`, recomendación ATX 3.1, eficiencia **80 Plus**, coste eléctrico anual y dimensionado de **SAI / UPS** (`VA = W / cos φ`, autonomía y PFC Activo).
+* **Monitor de Sensores y Benchmarks (`js/benchmarks.js`, solo Modo Aprender):** comparativas SVG interactivas de RAM Dual vs Single Channel, NVMe vs SATA vs HDD y curvas térmicas Aire vs Líquida AIO 240 mm con flujo obstruido.
+* **Centro de Estudio (`js/study-hub.js`, solo Modo Aprender):** glosario técnico buscable (32 términos con acceso al Visor 3D), **banco de 50 preguntas tipo test** (FPB/SMR/ASIR) y panel de **Progreso Global y Tiempo de Estudio**.
+* **Laboratorio terminal SO-Linux ampliado (`js/os-installer.js`):** en **SMR** añade creación y comprobación de segunda cuenta de usuario (`sudo adduser`, `id`, `groups`); en **ASIR** añade cortafuegos `ufw` (`enable`, `allow 22/tcp`, `status`), puertos (`ss -tulpn`), permisos (`chmod`), `ls -l`, `cat /etc/fstab`, `ip r`, `ping` y `htop`.
+* **Integración SCORM 1.2 + Tiempo de uso (`js/scorm.js`, `imsmanifest.xml`):** seguimiento continuo del tiempo real de estudio por modo y envío automático de calificación (0–10) y dedicación a Moodle (también incluido en PDF/CSV).
+* **Accesibilidad avanzada:** botón **`👁 Daltonismo`** en barra superior (tramas y símbolos en voltajes, particiones y gráficas), foco de teclado `:focus-visible` y mejoras responsive en pantallas de portátil/pizarra.
+* **Mejora visual de assets y Visor 3D (`assets/`, `js/viewer3d.js`):** los 3 escenarios 16:9 realzados en nitidez y contraste (sin alterar geometría), limpieza de canal alfa en `io_shield.png` y `cable_atx24.png`, optimización de `motherboard.png` (de 628 KB a 86 KB), **8 nuevos renders PNG fotorrealistas** para los cables internos, render PNG del **SAI / UPS** (`ups_sai.png`) y **rediseño escultórico de los 9 modelos 3D** (sin bordes tipo caja, con aletas físicas de aluminio, heatpipes y cables cilíndricos, iluminación de estudio y división real `4+4` / `6+2`).
+
+### `v1.3` — Sprints de Aula, Verificación Docente y Compatibilidad
+* **Modo Pizarra Digital (`📺 Pizarra`)**, autoguardado/reanudación automática en Modo Aprender (`localStorage`) y **ficha imprimible A4** de conectores y voltajes.
+* **Aleatoriedad en Modo Examen** (ángulos iniciales, orden de arranque UEFI y subred IPv4 en ASIR), exportación **CSV / Copiar CE** y verificador docente offline **`verificador.html`**.
+* **Visor 3D ampliado a 9 modelos** (añadidas Fuente Modular ATX 3.1 y comparativa de conectores de potencia), **animación de flujo de aire térmico (`🌬 Flujo aire`)** y **Reto de Compatibilidad Hardware** (`js/compatibility.js`, 6 presupuestos reales).
+
+### `v1.2` — Fase 9: Instalación, GRUB y Terminal de SO-Linux 24.04 LTS
+* Añadida la **Fase 9 completa** (`js/os-installer.js`) con asistente de 7 pasos, particionado GPT real (`/dev/nvme0n1`, `/dev/sda`), soporte **`LVM` / `LUKS` / `RAID 1`**, pantalla **GNU GRUB 2.12 UEFI**, mini-terminal de verificación y 8º Criterio de Evaluación BOJA por nivel.
+
+### `v1.1` — Orientación de Cables y Guía Eléctrica de Conectores
+* Añadido paso intermedio de **inspección y orientación cara a cara del cabezal frente al conector** (`js/cable-connectors.js`, 14 conectores SVG detallados), **guía de conectores, voltajes y señales de información** (`⚡ Conectores y voltajes`) y refinamiento visual de GPU, RAM, chapa I/O y cables.
+
+### `v1.0` — Lanzamiento Inicial
+* Simulador estático offline de montaje PC moderno ATX en 8 fases (Hardware + UEFI/BIOS), niveles **FP Básica / SMR / ASIR**, evaluación por Criterios BOJA con generación PDF 1.4 offline, Modo Explorar (12 fichas) y Visor 3D 360°.
 
 ---
 
@@ -83,31 +148,37 @@ Solo con subir el código a un repositorio, GitHub muestra los archivos fuente, 
 
 ```text
 .
-├── index.html              # Interfaz principal y modales (inicio, examen, conectores y voltajes, compatibilidad, F_PANEL, 3D, POST)
+├── index.html              # Interfaz principal, 5 modos y modales (conectores, compatibilidad, benchmarks, estudio/test, F_PANEL, 3D, POST)
+├── imsmanifest.xml         # Manifiesto SCORM 1.2 listo para empaquetar en ZIP y subir a Moodle
 ├── verificador.html        # Verificador docente offline de autenticidad de códigos HWSIM (Token/CSV/PDF)
 ├── README.md               # Guía funcional, despliegue y resumen del proyecto
 ├── documentación.md        # Documentación técnica completa (arquitectura, módulos y guías de modificación)
 ├── css/
-│   └── styles.css          # Estilos responsive (Aprender, Examen, Explorar, UEFI y Visor 3D)
+│   └── styles.css          # Estilos responsive (5 modos, Pizarra, Daltonismo WCAG, UEFI, SO-Linux, Benchmarks, Estudio y 3D)
 ├── js/
+│   ├── scorm.js                # Wrapper SCORM 1.2 para Moodle + registro de tiempo de estudio por modo
 │   ├── config.js               # Configuración de niveles (FP Básica, SMR, ASIR)
 │   ├── curriculum-andalucia.js # RA y Criterios de Evaluación BOJA (3029, 0221 MME, 0371 FHW)
-│   ├── phases.js               # Definición de las 8 fases, pasos, dependencias y coordenadas
+│   ├── audio.js                # Efectos sonoros sintéticos y códigos de pitidos POST (Web Audio API)
+│   ├── phases.js               # Definición de las 9 fases, 43 pasos, dependencias y coordenadas
 │   ├── cable-connectors.js     # Renderizados SVG detallados, orientación cara a cara y guía de voltajes/señales de los 14 conectores
-│   ├── learn-details.js    # Fichas ampliadas y ejemplos comerciales modernos
-│   ├── viewer3d.js         # Motor 3D multi-pieza 360° (9 componentes y conectores)
-│   ├── uefi.js             # Simulador interactivo de UEFI / BIOS (Fase 8)
-│   ├── os-installer.js     # Asistente de instalación, GRUB y terminal de SO-Linux 24.04 LTS (Fase 9)
-│   ├── compatibility.js    # Reto de Compatibilidad Hardware (6 casos de presupuestos)
-│   ├── explore.js          # Modo Explorar (12 fichas, hotspots, etiquetas RAM y quizzes)
-│   ├── pdf-report.js       # Generador PDF 1.4 vectorial offline para entregas en Moodle
-│   ├── stage.js            # Motor visual del escenario, animaciones y trazado de cables SVG
-│   ├── audio.js            # Efectos de sonido sintéticos (Web Audio API)
-│   └── app.js              # Controlador principal, modos, cronómetro y estado
+│   ├── learn-details.js        # Fichas ampliadas y ejemplos comerciales modernos
+│   ├── viewer3d.js             # Motor 3D multi-pieza 360° (9 componentes y conectores)
+│   ├── uefi.js                 # Simulador interactivo de UEFI / BIOS (Fase 8)
+│   ├── os-installer.js         # Asistente de instalación, GRUB y laboratorio terminal SO-Linux 24.04 LTS (Fase 9)
+│   ├── compatibility.js        # Reto de Compatibilidad Hardware (6 casos de presupuestos)
+│   ├── explore.js              # Modo Explorar (12 fichas, hotspots, etiquetas RAM y quizzes)
+│   ├── troubleshoot.js         # Modo Averías (7 casos con pitidos POST, LEDs EZ-Debug e inspección)
+│   ├── psu-calc.js             # Modo Calculadora PSU, eficiencia 80 Plus y dimensionado SAI/UPS
+│   ├── benchmarks.js           # Monitor de sensores, temperaturas y benchmarks (solo Modo Aprender)
+│   ├── study-hub.js            # Glosario buscable (32 términos), banco de 50 preguntas test y Progreso Global (solo Aprender)
+│   ├── pdf-report.js           # Generador PDF 1.4 vectorial, CSV y verificación HWSIM offline
+│   ├── stage.js                # Motor visual del escenario, capas de modos, flujo térmico y cables SVG
+│   └── app.js                  # Controlador principal, 5 modos, cronómetro, accesibilidad y estado
 └── assets/
     ├── logo-retro-pc.svg   # Logotipo retro vectorial (también usado como favicon)
     ├── stages/             # 3 escenarios base calibrados (torre, placa cenital, trasera)
-    └── parts/              # Renders PNG transparentes de los componentes y conectores
+    └── parts/              # 26 renders PNG transparentes optimizados (componentes, cables internos/externos y SAI/UPS)
 ```
 
 ---

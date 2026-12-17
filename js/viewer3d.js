@@ -1,21 +1,34 @@
 /**
  * ============================================================================
- * js/viewer3d.js — Motor 3D interactivo 360° en CSS 3D puro (100% offline)
+ * js/viewer3d.js — Motor 3D interactivo 360° esculpido en CSS 3D (100% offline)
  * ============================================================================
- * Construye maquetas tridimensionales compuestas por múltiples volúmenes
- * (`preserve-3d`) con sombreado direccional por cara, texturas SVG generadas
- * dinámicamente en data-URI y control orbital por puntero (ratón/táctil) + zoom.
+ * Construye maquetas tridimensionales detalladas (`preserve-3d`) combinando:
+ *  - Volúmenes biselados sin aristas de alambre (`createBox`, `createBeveledBox`),
+ *  - Cilindros y tubos reales en 3 ejes (`createCylinderZ`, `createTubeX`, `createTubeY`)
+ *    para heatpipes de cobre, cables trenzados, condensadores y pilas CMOS,
+ *  - Aletas de aluminio apiladas físicamente (`createFinStack`),
+ *  - Ventiladores axiales profundos con aros 3D y aspas curvadas animadas (`createFan3D`),
+ *  - Texturas SVG vectoriales de alta definición generadas en data-URI.
  *
  * Catálogo de los 9 modelos 3D (`PCSim.Viewer3D.MODELS`):
- *  - `mobo`: Placa Base ATX (PCB + I/O, VRM, Socket LGA, 4×DDR5, PCIe, Chipset, CMOS, backplate).
- *  - `cpu`: Procesador LGA (sustrato, doble escalón IHS, contactos dorados y SMD traseros).
- *  - `ram`: Memoria RAM DDR5 (PCB, 288 contactos con muesca física, disipador y etiqueta).
- *  - `cooler`: Disipador CPU (aletas, 4 heatpipes cobre, base cobre, ventilador PWM 9 aspas).
- *  - `gpu`: Tarjeta Gráfica (radiador, heatpipes, shroud, 2 ventiladores, backplate, bracket L).
- *  - `m2`: SSD M.2 NVMe 2280 (PCB, M-Key físico, controlador metálico, DRAM, 2×NAND).
- *  - `ssd`: SSD SATA 2.5" (carcasa aluminio, tornillos Torx, roscas M3, conectores SATA en L).
- *  - `psu`: Fuente de Alimentación Modular ATX 3.1 (ventilador 3D, rejilla trasera IEC C14 + 0/I, puertos modulares).
- *  - `connectors`: Comparativa 3D de conectores de potencia (ATX 24p, CPU EPS 4+4, GPU PCIe 6+2 y 12V-2x6).
+ *  - `mobo`: Placa Base ATX (PCB + VRM multi-aleta, I/O con puertos 3D, LGA con palanca,
+ *            4×DDR5 con pestañas, PCIe acero, M.2 shield, condensadores oro, CMOS y backplate).
+ *  - `cpu`: Procesador LGA (sustrato con muescas laterales, IHS escalonado con alas laterales,
+ *           contactos dorados LGA y matrices SMD 3D).
+ *  - `ram`: Memoria RAM DDR5 (PCB, 288 contactos dorados con muesca real, disipador alado
+ *           biselado con aletas y difusor luminoso superior).
+ *  - `cooler`: Disipador CPU (11 aletas físicas separadas de aluminio, 4 heatpipes cilíndricos
+ *              de cobre con 8 tapas superiores, base cobre pulido, ventilador 120mm profundo y cable PWM).
+ *  - `gpu`: Tarjeta Gráfica (aletas reales + 4 heatpipes cobre, shroud biselado con barra LED,
+ *           2 ventiladores profundos, backplate flow-through, bracket L con HDMI/3×DP y PCIe x16).
+ *  - `m2`: SSD M.2 NVMe 2280 (PCB con pistas cobre, conector M-Key dorado real, collarín tornillo,
+ *          controlador metálico, DRAM, 2×3D NAND biselados y fila SMD).
+ *  - `ssd`: SSD SATA 2.5" (carcasa aluminio cepillado biselada, 4 tornillos Torx, roscas M3
+ *           latón y cavidad SATA 15p+7p en L con contactos dorados reales).
+ *  - `psu`: Fuente Modular ATX 3.1 (toma IEC C14 en 3D con 3 pines latón, interruptor I/0 rojo
+ *           basculante, rejilla hexagonal, bloques modulares 3D y rejilla circular sobre ventilador).
+ *  - `connectors`: Comparativa 3D con hendiduras reales de división (`4+4` y `6+2`), cavidades
+ *                  cuadradas/biseladas, clips con palanca y cables cilíndricos trenzados saliendo.
  *
  * API pública (`window.PCSim.Viewer3D`):
  *  - `MODELS`, `hasModel(modelId)`, `open(modelId, extraMeta)`, `close()`.
@@ -24,17 +37,21 @@
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
 
+  let uidSeq = 1;
+  function nextId(prefix) {
+    uidSeq += 1;
+    return `${prefix}_${uidSeq}`;
+  }
+
   /** Convierte un string SVG en `url("data:image/svg+xml;utf8,...")` para fondos CSS. */
   function svgUri(svg) {
     return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
   }
 
-  /* ================= PRIMITIVAS DE GEOMETRÍA 3D COMPUESTA ================= */
+  /* ================= PRIMITIVAS 3D ESCULPIDAS ================= */
 
   /**
-   * Crea un prisma rectangular 3D (6 caras CSS `preserve-3d`) centrado en `(x, y, z)`
-   * con dimensiones `(w, h, d)` en píxeles y sombreado direccional automático por cara.
-   * Acepta colores, texturas SVG (`*BgImg`), imágenes (`frontImg`/`backImg`) o HTML interno.
+   * Prisma 3D de 6 caras sin bordes tipo caja de alambre y con sombreado direccional suave.
    */
   function createBox(parent, opts) {
     const {
@@ -44,9 +61,10 @@
       color = '#2a3240',
       topColor, bottomColor, leftColor, rightColor, frontColor, backColor,
       frontImg, backImg, frontBgImg, backBgImg, leftBgImg, rightBgImg, topBgImg, bottomBgImg,
-      frontHtml, backHtml,
-      borderColor = 'rgba(255,255,255,0.12)',
+      frontHtml, backHtml, topHtml,
+      borderColor = '',
       radius = 0,
+      glow = '',
       cls = ''
     } = opts;
 
@@ -56,12 +74,12 @@
     wrap.style.transform = `translate3d(${x}px, ${y}px, ${z}px)${rotStr}`;
 
     const defs = [
-      { k: 'front', fw: w, fh: h, tr: `translateZ(${d / 2}px)`, bg: frontColor || color, img: frontImg, bgImg: frontBgImg, html: frontHtml, shade: 1.0 },
-      { k: 'back', fw: w, fh: h, tr: `rotateY(180deg) translateZ(${d / 2}px)`, bg: backColor || color, img: backImg, bgImg: backBgImg, html: backHtml, shade: 0.82 },
-      { k: 'right', fw: d, fh: h, tr: `rotateY(90deg) translateZ(${w / 2}px)`, bg: rightColor || color, bgImg: rightBgImg, shade: 0.78 },
-      { k: 'left', fw: d, fh: h, tr: `rotateY(-90deg) translateZ(${w / 2}px)`, bg: leftColor || color, bgImg: leftBgImg, shade: 0.92 },
-      { k: 'top', fw: w, fh: d, tr: `rotateX(90deg) translateZ(${h / 2}px)`, bg: topColor || color, bgImg: topBgImg, shade: 1.15 },
-      { k: 'bottom', fw: w, fh: d, tr: `rotateX(-90deg) translateZ(${h / 2}px)`, bg: bottomColor || color, bgImg: bottomBgImg, shade: 0.65 }
+      { k: 'front', fw: w, fh: h, tr: `translateZ(${d / 2}px)`, bg: frontColor || color, img: frontImg, bgImg: frontBgImg, html: frontHtml, shade: 1.02 },
+      { k: 'back', fw: w, fh: h, tr: `rotateY(180deg) translateZ(${d / 2}px)`, bg: backColor || color, img: backImg, bgImg: backBgImg, html: backHtml, shade: 0.78 },
+      { k: 'right', fw: d, fh: h, tr: `rotateY(90deg) translateZ(${w / 2}px)`, bg: rightColor || color, bgImg: rightBgImg, shade: 0.74 },
+      { k: 'left', fw: d, fh: h, tr: `rotateY(-90deg) translateZ(${w / 2}px)`, bg: leftColor || color, bgImg: leftBgImg, shade: 0.90 },
+      { k: 'top', fw: w, fh: d, tr: `rotateX(90deg) translateZ(${h / 2}px)`, bg: topColor || color, bgImg: topBgImg, html: topHtml, shade: 1.16 },
+      { k: 'bottom', fw: w, fh: d, tr: `rotateX(-90deg) translateZ(${h / 2}px)`, bg: bottomColor || color, bgImg: bottomBgImg, shade: 0.62 }
     ];
 
     defs.forEach((f) => {
@@ -74,9 +92,10 @@
       face.style.marginTop = `${-f.fh / 2}px`;
       face.style.transform = f.tr;
       face.style.background = f.bg;
-      if (borderColor) face.style.borderColor = borderColor;
+      if (borderColor) face.style.border = `1px solid ${borderColor}`;
       if (radius && (f.k === 'front' || f.k === 'back')) face.style.borderRadius = `${radius}px`;
-      if (f.shade !== 1.0 && !f.img && !f.bgImg) {
+      if (glow && (f.k === 'front' || f.k === 'top')) face.style.boxShadow = glow;
+      if (f.shade !== 1.02 && !f.img && !f.bgImg && !glow) {
         face.style.filter = `brightness(${f.shade})`;
       }
       if (f.bgImg) {
@@ -102,8 +121,8 @@
     return wrap;
   }
 
-  /* Crea una placa/capa plana en 3D (útil para círculos, discos, anillos, ventiladores, aletas) */
-  function createPlane(parent, { x = 0, y = 0, z = 0, w, h, rx = 0, ry = 0, rz = 0, bg = '', html = '', cls = '', radius = 0, border = '' }) {
+  /** Placa plana 3D (aros, círculos, rejillas, aletas de aluminio, reflejos). */
+  function createPlane(parent, { x = 0, y = 0, z = 0, w, h, rx = 0, ry = 0, rz = 0, bg = '', html = '', cls = '', radius = 0, border = '', shadow = '' }) {
     const el = document.createElement('div');
     el.className = `v3d-plane ${cls}`.trim();
     el.style.width = `${w}px`;
@@ -115,22 +134,22 @@
     if (bg) el.style.background = bg;
     if (radius) el.style.borderRadius = typeof radius === 'number' ? `${radius}px` : radius;
     if (border) el.style.border = border;
+    if (shadow) el.style.boxShadow = shadow;
     if (html) el.innerHTML = html;
     parent.appendChild(el);
     return el;
   }
 
-  /* Crea un cilindro 3D aproximado (condensador, pila CMOS, tornillo, poste) sobresaliendo en +Z */
-  function createCylinderZ(parent, { x = 0, y = 0, zBase = 0, r = 8, h = 10, topBg = '#d1d5db', sideBg = '#64748b', topText = '' }) {
-    const segs = 10;
-    const segW = (2 * Math.PI * r) / segs + 0.8;
+  /** Cilindro 3D suave a lo largo del eje Z (condensadores, pilas CMOS, tornillos, tapas heatpipe). */
+  function createCylinderZ(parent, { x = 0, y = 0, zBase = 0, r = 8, h = 10, segs = 12, topBg = '#d1d5db', sideBg = '#64748b', bottomBg = '', topText = '' }) {
+    const segW = (2 * Math.PI * r) / segs + 0.9;
     const g = document.createElement('div');
     g.className = 'v3d-part';
     g.style.transform = `translate3d(${x}px, ${y}px, ${zBase + h / 2}px)`;
 
     for (let i = 0; i < segs; i++) {
       const ang = (360 / segs) * i;
-      const shade = 0.72 + 0.35 * Math.cos(((ang - 35) * Math.PI) / 180);
+      const shade = 0.65 + 0.42 * Math.cos(((ang - 40) * Math.PI) / 180);
       const wall = document.createElement('div');
       wall.className = 'v3d-plane';
       wall.style.width = `${segW}px`;
@@ -143,54 +162,107 @@
       g.appendChild(wall);
     }
 
-    // Tapa superior
     createPlane(g, {
       x: 0, y: 0, z: h / 2, w: r * 2, h: r * 2,
-      bg: topBg, radius: '50%', border: '1px solid rgba(255,255,255,0.35)',
+      bg: topBg, radius: '50%', border: '1px solid rgba(255,255,255,0.28)',
       html: topText ? `<span style="font-size:${Math.max(6, r * 0.48)}px;font-weight:800;color:#1e293b;font-family:monospace">${topText}</span>` : ''
     });
+    if (bottomBg) {
+      createPlane(g, {
+        x: 0, y: 0, z: -h / 2, w: r * 2, h: r * 2, ry: 180,
+        bg: bottomBg, radius: '50%'
+      });
+    }
 
     parent.appendChild(g);
     return g;
   }
 
-  /* Crea un ventilador 3D con cavidad, anillo biselado y rotor de 9 aspas animadas */
-  function createGpuFan(parent, { x, y, z, diameter = 116 }) {
+  /** Tubo cilíndrico 3D orientado en cualquier eje (heatpipes de cobre, cables trenzados, palanca LGA). */
+  function createTube(parent, { x = 0, y = 0, z = 0, len = 60, r = 4, rx = 0, ry = 0, rz = 0, color = '#d97706', capColor = '#fbbf24', segs = 8 }) {
+    const g = document.createElement('div');
+    g.className = 'v3d-part';
+    const rotStr = (rx ? ` rotateX(${rx}deg)` : '') + (ry ? ` rotateY(${ry}deg)` : '') + (rz ? ` rotateZ(${rz}deg)` : '');
+    g.style.transform = `translate3d(${x}px, ${y}px, ${z}px)${rotStr}`;
+    createCylinderZ(g, { x: 0, y: 0, zBase: -len / 2, r, h: len, segs, topBg: capColor, bottomBg: capColor, sideBg: color });
+    parent.appendChild(g);
+    return g;
+  }
+
+  /** Pila física real de aletas metálicas separadas por aire (elimina el aspecto de bloque macizo). */
+  function createFinStack(parent, { x = 0, y = 0, zStart = -24, zEnd = 20, count = 10, w = 180, h = 160, bg = 'linear-gradient(135deg, #cbd5e1 0%, #94a3b8 55%, #64748b 100%)', radius = 4 }) {
+    const step = count > 1 ? (zEnd - zStart) / (count - 1) : 0;
+    for (let i = 0; i < count; i++) {
+      const z = zStart + i * step;
+      const shade = 0.84 + (i / Math.max(1, count - 1)) * 0.22;
+      createPlane(parent, {
+        x, y, z, w, h, bg, radius,
+        border: '1px solid rgba(255,255,255,0.22)'
+      }).style.filter = `brightness(${shade.toFixed(2)})`;
+    }
+  }
+
+  /** Ventilador 3D con cavidad cónica profunda, anillo biselado multi-capa y 9 aspas curvadas animadas. */
+  function createFan3D(parent, { x, y, z, diameter = 116, accentRing = '#475569', hubColor = '#1e293b', wireGuard = false }) {
+    const gradId = nextId('fanbl');
+    const hubId = nextId('fanhub');
     const bladesSvg = (() => {
       let blades = '';
       for (let i = 0; i < 9; i++) {
-        blades += `<path d="M50,50 C58,28 74,16 84,26 C88,34 74,48 56,52 Z" fill="url(#bl)" stroke="#0f172a" stroke-width="1" transform="rotate(${i * 40} 50 50)"/>`;
+        blades += `<path d="M50,50 C59,24 78,12 89,25 C93,34 75,47 56,52 Z" fill="url(#${gradId})" stroke="#090d16" stroke-width="0.9" transform="rotate(${i * 40} 50 50)"/>`;
       }
       return `<svg viewBox="0 0 100 100" width="100%" height="100%">
         <defs>
-          <linearGradient id="bl" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#475569"/>
-            <stop offset="55%" stop-color="#1e293b"/>
-            <stop offset="100%" stop-color="#0f172a"/>
+          <linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#64748b"/>
+            <stop offset="45%" stop-color="#1e293b"/>
+            <stop offset="100%" stop-color="#090d16"/>
           </linearGradient>
+          <radialGradient id="${hubId}" cx="35%" cy="35%">
+            <stop offset="0%" stop-color="#94a3b8"/>
+            <stop offset="45%" stop-color="${hubColor}"/>
+            <stop offset="100%" stop-color="#090d16"/>
+          </radialGradient>
         </defs>
         ${blades}
-        <circle cx="50" cy="50" r="15" fill="#1e293b" stroke="#94a3b8" stroke-width="2"/>
-        <circle cx="50" cy="50" r="7" fill="#334155"/>
+        <circle cx="50" cy="50" r="16" fill="url(#${hubId})" stroke="#94a3b8" stroke-width="1.6"/>
+        <circle cx="50" cy="50" r="8" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
       </svg>`;
     })();
 
-    // Fondo oscuro del hueco del ventilador (delante de la cara frontal del shroud)
+    // Cavidad cilíndrica oscura escalonada (3 anillos para profundidad real)
     createPlane(parent, {
-      x, y, z: z - 1.8, w: diameter, h: diameter,
-      bg: 'radial-gradient(circle, #0b1018 55%, #02050a 100%)', radius: '50%'
+      x, y, z: z - 4, w: diameter, h: diameter,
+      bg: 'radial-gradient(circle, #0b1220 45%, #02050a 100%)', radius: '50%'
     });
-    // Aspas rotatorias en relieve visible sobre la cavidad
     createPlane(parent, {
-      x, y, z: z, w: diameter - 8, h: diameter - 8,
+      x, y, z: z - 2, w: diameter + 2, h: diameter + 2,
+      bg: 'transparent', radius: '50%', border: '3px solid #1e293b'
+    });
+    // Aspas rotatorias
+    createPlane(parent, {
+      x, y, z: z, w: diameter - 6, h: diameter - 6,
       html: bladesSvg, cls: 'v3d-fan-blades', radius: '50%'
     });
-    // Aro exterior metálico en relieve
+    // Aro exterior biselado elevado en 3D
     createPlane(parent, {
-      x, y, z: z + 2.2, w: diameter + 6, h: diameter + 6,
+      x, y, z: z + 2.8, w: diameter + 6, h: diameter + 6,
       bg: 'transparent', radius: '50%',
-      border: '4px solid #64748b'
+      border: `4px solid ${accentRing}`,
+      shadow: '0 0 12px rgba(0,0,0,0.6), inset 0 0 8px rgba(0,0,0,0.6)'
     });
+
+    // Rejilla metálica concéntrica opcional (para PSU)
+    if (wireGuard) {
+      [0.86, 0.64, 0.42].forEach((ratio, idx) => {
+        createPlane(parent, {
+          x, y, z: z + 5.5 + idx * 0.6,
+          w: diameter * ratio, h: diameter * ratio,
+          bg: 'transparent', radius: '50%',
+          border: '1.8px solid #64748b'
+        });
+      });
+    }
   }
 
   /* ================= TEXTURAS SVG DE ALTA DEFINICIÓN ================= */
@@ -201,145 +273,187 @@
       for (let c = 0; c < 16; c++) {
         if (r >= 5 && r <= 10 && c >= 5 && c <= 10) continue;
         const isPin1 = r === 15 && c === 0;
-        pads += `<rect x="${12 + c * 12.2}" y="${12 + r * 12.2}" width="9" height="9" rx="1.2" fill="${isPin1 ? '#fef08a' : '#d9a938'}" stroke="#78530d" stroke-width="0.5"/>`;
+        pads += `<rect x="${12 + c * 12.2}" y="${12 + r * 12.2}" width="9" height="9" rx="1.4" fill="${isPin1 ? '#fef08a' : '#dfb03b'}" stroke="#78530d" stroke-width="0.45"/>`;
       }
     }
     return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220">
-      <rect width="220" height="220" rx="6" fill="#114b42"/>
-      <rect x="6" y="6" width="208" height="208" rx="4" fill="#0c3a32" stroke="#2d7a6c" stroke-width="1.5"/>
+      <rect width="220" height="220" rx="8" fill="#0d4a40"/>
+      <rect x="6" y="6" width="208" height="208" rx="6" fill="#093830" stroke="#2d7a6c" stroke-width="1.5"/>
       ${pads}
-      <rect x="68" y="68" width="84" height="84" rx="4" fill="#11463d" stroke="#2d7a6c" stroke-width="1.2"/>
-      <polygon points="8,212 24,212 8,196" fill="#fde047"/>
+      <rect x="68" y="68" width="84" height="84" rx="5" fill="#0d4239" stroke="#2d7a6c" stroke-width="1.2"/>
+      <polygon points="8,212 26,212 8,194" fill="#fde047"/>
     </svg>`);
   }
 
   function cpuIhsTopSvg() {
-    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 176">
+    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
       <defs>
-        <linearGradient id="ihs" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#e5e9ef"/>
-          <stop offset="35%" stop-color="#c3cbd6"/>
-          <stop offset="70%" stop-color="#a5aebc"/>
-          <stop offset="100%" stop-color="#d5dce5"/>
+        <linearGradient id="ihs_g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f1f5f9"/>
+          <stop offset="28%" stop-color="#cbd5e1"/>
+          <stop offset="56%" stop-color="#94a3b8"/>
+          <stop offset="82%" stop-color="#dbe3ec"/>
+          <stop offset="100%" stop-color="#9aa5b4"/>
         </linearGradient>
       </defs>
-      <rect x="4" y="4" width="168" height="168" rx="14" fill="url(#ihs)" stroke="#8892a0" stroke-width="3"/>
-      <rect x="14" y="14" width="148" height="148" rx="10" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>
-      <text x="88" y="64" fill="#334155" font-family="Arial,sans-serif" font-size="13" font-weight="bold" text-anchor="middle" letter-spacing="1.5">HWSIM CORE</text>
-      <text x="88" y="84" fill="#475569" font-family="monospace" font-size="10.5" font-weight="bold" text-anchor="middle">8-CORE · 4.6 GHz</text>
-      <text x="88" y="102" fill="#64748b" font-family="monospace" font-size="8.5" text-anchor="middle">LGA DESKTOP · 64-BIT</text>
-      <text x="88" y="120" fill="#64748b" font-family="monospace" font-size="8" text-anchor="middle">VT-x / AMD-V READY</text>
-      <polygon points="18,158 32,158 18,144" fill="#ca8a04"/>
+      <rect x="3" y="3" width="174" height="174" rx="18" fill="url(#ihs_g)" stroke="#64748b" stroke-width="2.5"/>
+      <rect x="13" y="13" width="154" height="154" rx="13" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.5"/>
+      <line x1="28" y1="42" x2="152" y2="42" stroke="rgba(15,23,42,0.16)" stroke-width="1"/>
+      <text x="90" y="68" fill="#1e293b" font-family="Arial,sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" letter-spacing="1.8">HWSIM CORE</text>
+      <text x="90" y="88" fill="#334155" font-family="monospace" font-size="10.5" font-weight="bold" text-anchor="middle">8-CORE · 4.6 GHz</text>
+      <text x="90" y="106" fill="#475569" font-family="monospace" font-size="8.5" text-anchor="middle">LGA 1700 / AM5 · 64-BIT</text>
+      <text x="90" y="124" fill="#475569" font-family="monospace" font-size="8" text-anchor="middle">VT-x / VT-d / IOMMU</text>
+      <polygon points="18,162 34,162 18,146" fill="#ca8a04"/>
     </svg>`);
   }
 
   function ramGoldPinsSvg() {
     let pins = '';
     for (let i = 0; i < 62; i++) {
-      if (i === 33 || i === 34) continue; // Muesca DDR5
-      pins += `<rect x="${4 + i * 5.6}" y="2" width="3.5" height="22" fill="#eab308"/>`;
+      if (i === 33 || i === 34) continue;
+      pins += `<rect x="${4 + i * 5.6}" y="2" width="3.6" height="22" rx="0.6" fill="#eab308"/>`;
     }
     return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 356 26">
-      <rect width="356" height="26" fill="#0f291e"/>
+      <rect width="356" height="26" fill="#0d261a"/>
       ${pins}
-      <rect x="187" y="0" width="13" height="26" fill="#070e1a"/>
+      <rect x="187" y="0" width="13" height="26" fill="#050b14"/>
     </svg>`);
   }
 
   function ramSpreaderFaceSvg(isBack) {
     return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 356 84">
       <defs>
-        <linearGradient id="al" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="al_r" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#38bdf8"/>
-          <stop offset="18%" stop-color="#0284c7"/>
-          <stop offset="76%" stop-color="#0369a1"/>
-          <stop offset="100%" stop-color="#0c4a6e"/>
+          <stop offset="16%" stop-color="#0284c7"/>
+          <stop offset="55%" stop-color="#0369a1"/>
+          <stop offset="100%" stop-color="#082f49"/>
         </linearGradient>
       </defs>
-      <rect width="356" height="84" rx="3" fill="url(#al)" stroke="#7dd3fc" stroke-width="1.5"/>
-      <polygon points="0,24 68,24 88,44 268,44 288,24 356,24 356,30 291,30 271,50 85,50 65,30 0,30" fill="#0ea5e9" opacity="0.55"/>
-      <line x1="16" y1="68" x2="340" y2="68" stroke="#7dd3fc" stroke-width="1.2" opacity="0.55"/>
+      <rect width="356" height="84" rx="4" fill="url(#al_r)"/>
+      <polygon points="0,16 54,16 78,42 278,42 302,16 356,16 356,23 305,23 281,49 75,49 51,23 0,23" fill="#7dd3fc" opacity="0.32"/>
+      <polygon points="18,74 72,56 284,56 338,74" fill="#0c4a6e" opacity="0.55"/>
       ${
         isBack
-          ? `<rect x="78" y="14" width="200" height="54" rx="3" fill="#f8fafc" stroke="#0c4a6e"/>
+          ? `<rect x="76" y="13" width="204" height="56" rx="3" fill="#f8fafc" stroke="#0c4a6e" stroke-width="1.2"/>
              <text x="178" y="29" fill="#0f172a" font-family="Arial,sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle">32GB (2x16GB) DDR5-6000 (PC5-48000)</text>
-             <text x="178" y="43" fill="#0369a1" font-family="monospace" font-size="8.5" font-weight="bold" text-anchor="middle">CL30-36-36-76 · 1.35V XMP (1.1V JEDEC)</text>
-             <text x="178" y="57" fill="#475569" font-family="monospace" font-size="7.5" text-anchor="middle">UDIMM Non-ECC · 288-PIN · S/N: HWSIM-D5</text>`
-          : `<text x="178" y="37" fill="#ffffff" font-family="Arial,sans-serif" font-size="13" font-weight="bold" text-anchor="middle" letter-spacing="3">VENGEANCE DDR5</text>
-             <text x="178" y="61" fill="#e0f2fe" font-family="monospace" font-size="8.5" font-weight="bold" text-anchor="middle" letter-spacing="1.5">6000 MT/s · CL30 · DUAL CHANNEL</text>`
+             <text x="178" y="44" fill="#0369a1" font-family="monospace" font-size="8.5" font-weight="bold" text-anchor="middle">CL30-36-36-76 · 1.35V XMP (1.1V JEDEC)</text>
+             <text x="178" y="58" fill="#475569" font-family="monospace" font-size="7.5" text-anchor="middle">UDIMM Non-ECC · PMIC On-Die · 288-PIN</text>`
+          : `<text x="178" y="34" fill="#ffffff" font-family="Arial,sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" letter-spacing="3.2">VENGEANCE DDR5</text>
+             <text x="178" y="61" fill="#e0f2fe" font-family="monospace" font-size="8.5" font-weight="bold" text-anchor="middle" letter-spacing="1.6">6000 MT/s · CL30 · DUAL CHANNEL</text>`
       }
     </svg>`);
   }
 
-  function m2BackLabelSvg() {
-    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96">
-      <rect width="320" height="96" rx="3" fill="#131820"/>
-      <path d="M22 16 H250 M22 26 H220 M22 76 H260 M280 14 V82" stroke="#243144" stroke-width="1.8" fill="none"/>
-      <rect x="64" y="20" width="184" height="56" rx="3" fill="#0d1522" stroke="#475569"/>
-      <text x="156" y="38" fill="#e2e8f0" font-family="Arial,sans-serif" font-size="11" font-weight="bold" text-anchor="middle">NVMe M.2 2280 · PCIe 4.0 x4</text>
-      <text x="156" y="53" fill="#7dd3fc" font-family="monospace" font-size="9" text-anchor="middle">1 TB · 7000 MB/s · 3.3V DC</text>
-      <text x="156" y="67" fill="#64748b" font-family="monospace" font-size="8" text-anchor="middle">CE · FC · RoHS · M-KEY</text>
+  function m2FrontPcbSvg() {
+    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 96">
+      <rect width="316" height="96" rx="4" fill="#121821"/>
+      <g stroke="#243347" stroke-width="1.3" fill="none">
+        <path d="M18 14 H296 M18 22 H270 M18 74 H284 M18 82 H296"/>
+        <path d="M126 14 L142 30 H240 M126 82 L142 66 H240"/>
+      </g>
+      <circle cx="8" cy="48" r="10" fill="#090d14" stroke="#cbd5e1" stroke-width="2.5"/>
     </svg>`);
+  }
+
+  function m2BackLabelSvg() {
+    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 96">
+      <rect width="316" height="96" rx="4" fill="#10151d"/>
+      <path d="M22 16 H250 M22 26 H220 M22 76 H260 M280 14 V82" stroke="#243144" stroke-width="1.6" fill="none"/>
+      <rect x="64" y="18" width="188" height="60" rx="4" fill="#0d1522" stroke="#475569"/>
+      <text x="158" y="38" fill="#e2e8f0" font-family="Arial,sans-serif" font-size="11" font-weight="bold" text-anchor="middle">NVMe M.2 2280 · PCIe 4.0 x4</text>
+      <text x="158" y="53" fill="#7dd3fc" font-family="monospace" font-size="9" text-anchor="middle">1 TB · 6800 MB/s · +3.3V DC</text>
+      <text x="158" y="68" fill="#64748b" font-family="monospace" font-size="8" text-anchor="middle">CE · FC · RoHS · M-KEY</text>
+    </svg>`);
+  }
+
+  function m2GoldFingersSvg() {
+    let lines = '';
+    for (let i = 0; i < 16; i++) {
+      lines += `<rect x="2" y="${2 + i * 3.6}" width="18" height="2.2" rx="0.4" fill="#facc15"/>`;
+    }
+    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 60"><rect width="22" height="60" fill="#121821"/>${lines}</svg>`);
   }
 
   function gpuBackplateSvg() {
     let vents = '';
-    for (let i = 0; i < 6; i++) {
-      vents += `<polygon points="${232 + i * 16},20 ${242 + i * 16},20 ${222 + i * 16},134 ${212 + i * 16},134" fill="#05080d" stroke="#334155" stroke-width="0.9"/>`;
+    for (let i = 0; i < 7; i++) {
+      vents += `<polygon points="${226 + i * 15},18 ${235 + i * 15},18 ${215 + i * 15},138 ${206 + i * 15},138" fill="#04070d" stroke="#334155" stroke-width="0.9"/>`;
     }
     return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 156">
       <defs>
-        <linearGradient id="gbp" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#2c3340"/>
-          <stop offset="50%" stop-color="#1a1f28"/>
-          <stop offset="100%" stop-color="#252b36"/>
+        <linearGradient id="gbp_2" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#333c4b"/>
+          <stop offset="48%" stop-color="#191f2a"/>
+          <stop offset="100%" stop-color="#272f3d"/>
         </linearGradient>
       </defs>
-      <rect width="340" height="156" rx="4" fill="url(#gbp)" stroke="#475569" stroke-width="1.5"/>
-      <rect x="74" y="34" width="68" height="68" rx="4" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/>
-      <circle cx="84" cy="44" r="3.5" fill="#cbd5e1"/><circle cx="132" cy="44" r="3.5" fill="#cbd5e1"/>
-      <circle cx="84" cy="92" r="3.5" fill="#cbd5e1"/><circle cx="132" cy="92" r="3.5" fill="#cbd5e1"/>
-      <text x="108" y="68" fill="#94a3b8" font-family="monospace" font-size="8" text-anchor="middle">GPU DIE</text>
-      <text x="108" y="80" fill="#64748b" font-family="monospace" font-size="7" text-anchor="middle">X-BRACKET</text>
+      <rect width="340" height="156" rx="6" fill="url(#gbp_2)" stroke="#475569" stroke-width="1.4"/>
+      <polygon points="0,0 185,0 165,156 0,156" fill="rgba(255,255,255,0.03)"/>
+      <rect x="66" y="34" width="70" height="70" rx="5" fill="#0d1421" stroke="#64748b" stroke-width="1.5"/>
+      <circle cx="76" cy="44" r="3.5" fill="#cbd5e1"/><circle cx="126" cy="44" r="3.5" fill="#cbd5e1"/>
+      <circle cx="76" cy="94" r="3.5" fill="#cbd5e1"/><circle cx="126" cy="94" r="3.5" fill="#cbd5e1"/>
+      <text x="101" y="68" fill="#94a3b8" font-family="monospace" font-size="8" text-anchor="middle">GPU DIE</text>
+      <text x="101" y="80" fill="#64748b" font-family="monospace" font-size="7" text-anchor="middle">X-BRACKET</text>
       ${vents}
-      <text x="20" y="138" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="11.5" font-weight="bold" letter-spacing="1.8">GEFORCE / RADEON · FLOW-THROUGH</text>
+      <text x="18" y="140" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="11" font-weight="bold" letter-spacing="1.8">RTX / RX · FLOW-THROUGH COOLING</text>
     </svg>`);
   }
 
   function gpuBracketSvg() {
-    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46 164">
-      <rect width="46" height="164" fill="#9ca3af" stroke="#475569" stroke-width="2"/>
-      <rect x="8" y="16" width="30" height="15" rx="2" fill="#0f172a" stroke="#e2e8f0"/>
+    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46 168">
+      <defs>
+        <linearGradient id="br_m" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#cbd5e1"/>
+          <stop offset="50%" stop-color="#94a3b8"/>
+          <stop offset="100%" stop-color="#64748b"/>
+        </linearGradient>
+      </defs>
+      <rect width="46" height="168" fill="url(#br_m)"/>
+      <rect x="8" y="16" width="30" height="15" rx="2" fill="#090d14" stroke="#e2e8f0" stroke-width="1.2"/>
       <text x="23" y="26.5" fill="#facc15" font-family="monospace" font-size="7.5" font-weight="bold" text-anchor="middle">HDMI</text>
-      <rect x="8" y="38" width="30" height="15" rx="2" fill="#0f172a" stroke="#e2e8f0"/>
+      <rect x="8" y="38" width="30" height="15" rx="2" fill="#090d14" stroke="#e2e8f0" stroke-width="1.2"/>
       <text x="23" y="48.5" fill="#7dd3fc" font-family="monospace" font-size="7.5" font-weight="bold" text-anchor="middle">DP 1</text>
-      <rect x="8" y="60" width="30" height="15" rx="2" fill="#0f172a" stroke="#e2e8f0"/>
+      <rect x="8" y="60" width="30" height="15" rx="2" fill="#090d14" stroke="#e2e8f0" stroke-width="1.2"/>
       <text x="23" y="70.5" fill="#7dd3fc" font-family="monospace" font-size="7.5" font-weight="bold" text-anchor="middle">DP 2</text>
-      <rect x="8" y="82" width="30" height="15" rx="2" fill="#0f172a" stroke="#e2e8f0"/>
+      <rect x="8" y="82" width="30" height="15" rx="2" fill="#090d14" stroke="#e2e8f0" stroke-width="1.2"/>
       <text x="23" y="92.5" fill="#7dd3fc" font-family="monospace" font-size="7.5" font-weight="bold" text-anchor="middle">DP 3</text>
-      <g fill="#1e293b">
-        <rect x="8" y="108" width="30" height="7" rx="1.5"/>
-        <rect x="8" y="120" width="30" height="7" rx="1.5"/>
-        <rect x="8" y="132" width="30" height="7" rx="1.5"/>
-        <rect x="8" y="144" width="30" height="7" rx="1.5"/>
+      <g fill="#0f172a">
+        <rect x="8" y="108" width="30" height="7" rx="2"/>
+        <rect x="8" y="120" width="30" height="7" rx="2"/>
+        <rect x="8" y="132" width="30" height="7" rx="2"/>
+        <rect x="8" y="144" width="30" height="7" rx="2"/>
       </g>
+    </svg>`);
+  }
+
+  function pcieFingersSvg() {
+    let f = '';
+    for (let i = 0; i < 38; i++) {
+      if (i === 7 || i === 8) continue;
+      f += `<rect x="${4 + i * 4.4}" y="2" width="2.6" height="14" rx="0.4" fill="#facc15"/>`;
+    }
+    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 174 18">
+      <rect width="174" height="18" fill="#13251a"/>
+      ${f}
+      <rect x="34" y="0" width="9" height="18" fill="#050a14"/>
     </svg>`);
   }
 
   function ssdBackLabelSvg() {
     return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 188">
-      <rect width="264" height="188" rx="6" fill="#1c212a"/>
-      <rect x="30" y="24" width="204" height="118" rx="4" fill="#e2e8f0"/>
-      <rect x="30" y="24" width="204" height="26" rx="4" fill="#0f3963"/>
-      <text x="132" y="41" fill="#ffffff" font-family="Arial,sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle">SSD 2.5" · SATA III 6 Gbps</text>
-      <text x="42" y="68" fill="#0f172a" font-family="monospace" font-size="10.5" font-weight="bold">Modelo: EVO / MX500 Series</text>
-      <text x="42" y="86" fill="#334155" font-family="monospace" font-size="9.5">Lectura: 560 MB/s · Escritura: 530 MB/s</text>
-      <text x="42" y="104" fill="#334155" font-family="monospace" font-size="9.5">Alimentación: +5V DC · Sin partes móviles</text>
-      <text x="42" y="128" fill="#64748b" font-family="monospace" font-size="8.5">CE · FC · RoHS · 4× M3 Mounting Holes</text>
-      <circle cx="20" cy="22" r="5" fill="#090d14" stroke="#94a3b8" stroke-width="1.5"/>
-      <circle cx="244" cy="22" r="5" fill="#090d14" stroke="#94a3b8" stroke-width="1.5"/>
-      <circle cx="20" cy="166" r="5" fill="#090d14" stroke="#94a3b8" stroke-width="1.5"/>
-      <circle cx="244" cy="166" r="5" fill="#090d14" stroke="#94a3b8" stroke-width="1.5"/>
+      <rect width="264" height="188" rx="8" fill="#181e27"/>
+      <rect x="30" y="24" width="204" height="120" rx="5" fill="#e2e8f0"/>
+      <rect x="30" y="24" width="204" height="27" rx="5" fill="#0f3963"/>
+      <text x="132" y="42" fill="#ffffff" font-family="Arial,sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle">SSD 2.5" · SATA III 6 Gbps</text>
+      <text x="42" y="69" fill="#0f172a" font-family="monospace" font-size="10.5" font-weight="bold">Modelo: EVO / MX500 Series</text>
+      <text x="42" y="87" fill="#334155" font-family="monospace" font-size="9.5">Lectura: 560 MB/s · Escritura: 530 MB/s</text>
+      <text x="42" y="105" fill="#334155" font-family="monospace" font-size="9.5">Alimentación: +5V DC · Estado sólido</text>
+      <text x="42" y="129" fill="#64748b" font-family="monospace" font-size="8.5">CE · FC · RoHS · 4× M3 Mounting Holes</text>
+      <circle cx="20" cy="22" r="5" fill="#090d14" stroke="#eab308" stroke-width="1.5"/>
+      <circle cx="244" cy="22" r="5" fill="#090d14" stroke="#eab308" stroke-width="1.5"/>
+      <circle cx="20" cy="166" r="5" fill="#090d14" stroke="#eab308" stroke-width="1.5"/>
+      <circle cx="244" cy="166" r="5" fill="#090d14" stroke="#eab308" stroke-width="1.5"/>
     </svg>`);
   }
 
@@ -348,7 +462,7 @@
     for (let i = 0; i < 18; i++) {
       traces += `<path d="M${18 + i * 15} 14 V${105 + (i % 4) * 30} L${30 + i * 14} ${155 + (i % 3) * 38} V306" stroke="#263345" stroke-width="1.3" fill="none"/>`;
     }
-    let holes = [
+    const holes = [
       [18, 18], [140, 18], [262, 18],
       [18, 158], [140, 158], [262, 158],
       [18, 296], [140, 296], [262, 296]
@@ -366,630 +480,650 @@
   }
 
   function moboIoSideSvg() {
-    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 132">
-      <rect width="30" height="132" fill="#cbd5e1" stroke="#475569" stroke-width="1.5"/>
-      <rect x="6" y="10" width="18" height="18" rx="2" fill="#0f172a"/>
-      <rect x="6" y="34" width="18" height="14" rx="1" fill="#1d4ed8"/>
-      <rect x="6" y="52" width="18" height="14" rx="1" fill="#1d4ed8"/>
-      <rect x="6" y="72" width="18" height="20" rx="2" fill="#0f172a" stroke="#eab308"/>
-      <circle cx="15" cy="104" r="4.5" fill="#22c55e" stroke="#0f172a"/>
-      <circle cx="15" cy="118" r="4.5" fill="#ec4899" stroke="#0f172a"/>
+    return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 132">
+      <rect width="32" height="132" fill="#94a3b8"/>
+      <rect x="5" y="10" width="22" height="18" rx="2" fill="#090d14" stroke="#e2e8f0"/>
+      <rect x="5" y="34" width="22" height="14" rx="1.5" fill="#1d4ed8" stroke="#93c5fd"/>
+      <rect x="5" y="52" width="22" height="14" rx="1.5" fill="#1d4ed8" stroke="#93c5fd"/>
+      <rect x="5" y="72" width="22" height="20" rx="2" fill="#090d14" stroke="#eab308"/>
+      <circle cx="16" cy="105" r="4.8" fill="#22c55e" stroke="#0f172a" stroke-width="1.2"/>
+      <circle cx="16" cy="119" r="4.8" fill="#ec4899" stroke="#0f172a" stroke-width="1.2"/>
     </svg>`);
   }
 
-  /* ================= CONSTRUCTORES DE LOS 7 MODELOS 3D DETALLADOS ================= */
+  /* ================= 9 CONSTRUCTORES 3D REFINADOS ================= */
 
-  /* 1. PROCESADOR (CPU) — Sustrato escalonado + IHS elevado con bisel + SMD 3D inferiores */
+  /* 1. PROCESADOR (CPU) — Sustrato con muescas + IHS cruciforme biselado + SMD reales */
   function buildCpu3D(root) {
-    // 1. Sustrato PCB verde-turquesa base (216 x 216 x 7)
+    // 1. Sustrato PCB verde-turquesa multicapa
     createBox(root, {
-      x: 0, y: 0, z: 0, w: 216, h: 216, d: 7,
-      frontColor: '#13574c',
+      x: 0, y: 0, z: 0, w: 218, h: 218, d: 6.5,
+      frontColor: 'linear-gradient(135deg, #166558 0%, #0e4a40 100%)',
       backBgImg: cpuBottomPadsSvg(),
-      leftColor: '#0e4239', rightColor: '#0e4239', topColor: '#1a6b5e', bottomColor: '#0c362f',
-      radius: 4
+      leftColor: '#0c3e36', rightColor: '#0c3e36', topColor: '#1e796a', bottomColor: '#082c26',
+      radius: 6
     });
 
-    // Triángulo dorado Pin 1 en relieve en la esquina inferior izquierda de la cara superior
+    // Muescas laterales físicas de alineación del socket (izquierda y derecha)
+    [-109, 109].forEach((nx) => {
+      createCylinderZ(root, { x: nx, y: -42, zBase: -3.5, r: 5, h: 7, segs: 8, topBg: '#070e1a', sideBg: '#070e1a' });
+      createCylinderZ(root, { x: nx, y: 42, zBase: -3.5, r: 5, h: 7, segs: 8, topBg: '#070e1a', sideBg: '#070e1a' });
+    });
+
+    // Triángulo dorado Pin 1 en relieve
     createPlane(root, {
-      x: -88, y: 88, z: 4.1, w: 18, h: 18,
-      html: `<svg viewBox="0 0 20 20" width="18" height="18"><polygon points="2,18 18,18 2,2" fill="#facc15"/></svg>`
+      x: -88, y: 88, z: 3.9, w: 20, h: 20,
+      html: `<svg viewBox="0 0 20 20" width="20" height="20"><polygon points="2,18 18,18 2,2" fill="#facc15"/></svg>`
     });
 
-    // Pequeños condensadores SMD en los bordes del sustrato superior
+    // Condensadores SMD metálicos alrededor del sustrato superior
     for (let i = -3; i <= 3; i++) {
-      createBox(root, { x: i * 14, y: -96, z: 5, w: 6, h: 4, d: 3, color: '#a16207' });
+      createBox(root, { x: i * 15, y: -96, z: 4.8, w: 7, h: 4, d: 2.8, color: '#b45309', leftColor: '#e2e8f0', rightColor: '#e2e8f0' });
+      createBox(root, { x: i * 15, y: 96, z: 4.8, w: 7, h: 4, d: 2.8, color: '#b45309', leftColor: '#e2e8f0', rightColor: '#e2e8f0' });
     }
 
-    // 2. Pestañas laterales metálicas del IHS (base ancha del heatspreader, 184 x 184 x 5)
+    // 2. Alas laterales metálicas inferiores del IHS (perfil realista de CPU moderna)
     createBox(root, {
-      x: 0, y: 0, z: 6, w: 184, h: 184, d: 5,
-      color: '#9ca3af',
-      topColor: '#e2e8f0', bottomColor: '#64748b',
-      radius: 10
+      x: 0, y: 0, z: 5.5, w: 196, h: 152, d: 4.5,
+      color: '#9ca3af', topColor: '#e2e8f0', bottomColor: '#64748b', radius: 10
+    });
+    createBox(root, {
+      x: 0, y: 0, z: 5.5, w: 152, h: 196, d: 4.5,
+      color: '#9ca3af', topColor: '#e2e8f0', bottomColor: '#64748b', radius: 10
     });
 
-    // 3. Bloque principal elevado del IHS metálico niquelado (168 x 168 x 11)
+    // 3. Escalón biselado intermedio del IHS
     createBox(root, {
-      x: 0, y: 0, z: 13.5, w: 168, h: 168, d: 11,
+      x: 0, y: 0, z: 10.5, w: 176, h: 176, d: 6.5,
+      color: '#aeb9c7', topColor: '#f1f5f9', bottomColor: '#64748b', radius: 16
+    });
+
+    // 4. Meseta superior pulida del IHS niquelado
+    createBox(root, {
+      x: 0, y: 0, z: 16, w: 162, h: 162, d: 5.5,
       frontBgImg: cpuIhsTopSvg(),
-      color: '#b6c0ce',
-      topColor: '#f1f5f9', leftColor: '#cbd5e1', rightColor: '#94a3b8', bottomColor: '#64748b',
-      radius: 12
+      color: '#cbd5e1', topColor: '#f8fafc', leftColor: '#e2e8f0', rightColor: '#94a3b8', bottomColor: '#64748b',
+      radius: 16
     });
 
-    // 4. Condensadores SMD reales sobresaliendo en la cavidad central inferior (-Z)
-    for (let r = 0; r < 2; r++) {
-      for (let c = 0; c < 3; c++) {
+    // 5. Condensadores SMD reales sobresaliendo en la cavidad central inferior (-Z)
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
         createBox(root, {
-          x: -24 + c * 24, y: -14 + r * 28, z: -5.2,
-          w: 12, h: 7, d: 3.5,
-          color: '#92400e', leftColor: '#cbd5e1', rightColor: '#cbd5e1'
+          x: -27 + c * 18, y: -18 + r * 18, z: -4.8,
+          w: 10, h: 5.5, d: 3,
+          color: '#92400e', leftColor: '#e2e8f0', rightColor: '#e2e8f0'
         });
       }
     }
   }
 
-  /* 2. MEMORIA RAM DDR5 — PCB + Peine dorado recortado abajo + 2 placas disipador + barra superior */
+  /* 2. MEMORIA RAM DDR5 — Disipador alado biselado + difusor RGB + peine dorado real */
   function buildRam3D(root) {
-    // 1. PCB interior delgado (352 x 74 x 4)
+    // 1. PCB negro interior
     createBox(root, {
       x: 0, y: 6, z: 0, w: 352, h: 74, d: 4,
       color: '#112218'
     });
 
-    // 2. Peine inferior de 288 contactos dorados sobresaliendo por abajo (en 2 mitades separadas por la MUESCA FÍSICA!)
-    // Mitad izquierda de pines
+    // 2. Peine inferior de 288 contactos dorados en 2 mitades separadas por la MUESCA FÍSICA
     createBox(root, {
-      x: -82, y: 49, z: 0, w: 182, h: 16, d: 3.5,
+      x: -82, y: 49, z: 0, w: 182, h: 16, d: 3.4,
       frontBgImg: ramGoldPinsSvg(), backBgImg: ramGoldPinsSvg(),
-      color: '#ca8a04', bottomColor: '#eab308'
+      color: '#ca8a04', bottomColor: '#facc15'
     });
-    // Mitad derecha de pines (dejando hueco físico real de 10px de la muesca descentrada!)
     createBox(root, {
-      x: 96, y: 49, z: 0, w: 152, h: 16, d: 3.5,
+      x: 96, y: 49, z: 0, w: 152, h: 16, d: 3.4,
       frontBgImg: ramGoldPinsSvg(), backBgImg: ramGoldPinsSvg(),
-      color: '#ca8a04', bottomColor: '#eab308'
+      color: '#ca8a04', bottomColor: '#facc15'
     });
 
-    // 3. Lámina disipadora de aluminio azul FRONTAL (+Z) con relieve real
+    // 3. Láminas disipadoras frontales y traseras con escalón biselado (doble capa)
     createBox(root, {
-      x: 0, y: -2, z: 6, w: 358, h: 84, d: 7,
+      x: 0, y: -2, z: 5.5, w: 358, h: 84, d: 5.5,
       frontBgImg: ramSpreaderFaceSvg(false),
-      color: '#0369a1', topColor: '#38bdf8'
+      color: '#0369a1', topColor: '#38bdf8', radius: 4
     });
-
-    // 4. Lámina disipadora de aluminio azul TRASERA (-Z) con etiqueta DDR5 completa
     createBox(root, {
-      x: 0, y: -2, z: -6, w: 358, h: 84, d: 7,
+      x: 0, y: -2, z: -5.5, w: 358, h: 84, d: 5.5,
       backBgImg: ramSpreaderFaceSvg(true),
-      color: '#075985', topColor: '#38bdf8'
+      color: '#075985', topColor: '#38bdf8', radius: 4
     });
 
-    // 5. Barra superior metálica / difusor biselado (3 segmentos escalonados en azul)
-    createBox(root, {
-      x: 0, y: -47, z: 0, w: 342, h: 10, d: 16,
-      color: '#0284c7', topColor: '#7dd3fc', frontColor: '#38bdf8', backColor: '#38bdf8'
+    // Aletas laterales esculpidas en relieve
+    [-124, 124].forEach((ax) => {
+      createBox(root, { x: ax, y: -22, z: 9, w: 86, h: 24, d: 3, color: '#0284c7', topColor: '#7dd3fc', radius: 3 });
+      createBox(root, { x: ax, y: -22, z: -9, w: 86, h: 24, d: 3, color: '#0284c7', topColor: '#7dd3fc', radius: 3 });
     });
+
+    // 4. Barra difusora RGB superior translúcida con brillo cian suave
     createBox(root, {
-      x: -130, y: -49, z: 0, w: 68, h: 8, d: 19,
-      color: '#0c4a6e', topColor: '#38bdf8'
+      x: 0, y: -49, z: 0, w: 344, h: 11, d: 14,
+      color: '#38bdf8',
+      topColor: 'linear-gradient(90deg, #0ea5e9 0%, #7dd3fc 35%, #e0f2fe 50%, #7dd3fc 65%, #0ea5e9 100%)',
+      frontColor: 'linear-gradient(90deg, #0284c7, #7dd3fc, #0284c7)',
+      backColor: 'linear-gradient(90deg, #0284c7, #7dd3fc, #0284c7)',
+      glow: '0 0 14px rgba(56, 189, 248, 0.55)',
+      radius: 4
     });
-    createBox(root, {
-      x: 130, y: -49, z: 0, w: 68, h: 8, d: 19,
-      color: '#0c4a6e', topColor: '#38bdf8'
+    // Cabezales metálicos biselados en extremos superiores
+    [-144, 144].forEach((cx) => {
+      createBox(root, { x: cx, y: -50, z: 0, w: 62, h: 13, d: 17, color: '#0f2944', topColor: '#38bdf8', radius: 3 });
     });
   }
 
-  /* 3. SSD M.2 NVMe 2280 — PCB fino + M-Key físico en escalón + Controlador metálico + DRAM + 2 chips NAND 3D */
+  /* 3. SSD M.2 NVMe 2280 — PCB con pistas, M-Key dorado real, chips biselados y collarín */
   function buildM23D(root) {
-    // 1. PCB principal negro 2280 (316 x 96 x 4)
+    // 1. PCB negro con pistas de cobre reales
     createBox(root, {
-      x: -10, y: 0, z: 0, w: 316, h: 96, d: 4,
-      frontColor: '#171c24',
+      x: -10, y: 0, z: 0, w: 316, h: 96, d: 3.8,
+      frontBgImg: m2FrontPcbSvg(),
       backBgImg: m2BackLabelSvg(),
-      leftColor: '#334155', topColor: '#263040', bottomColor: '#11161d'
+      leftColor: '#334155', topColor: '#243040', bottomColor: '#0e131b',
+      radius: 3
     });
 
-    // 2. Lengüetas doradas M-Key sobresaliendo a la derecha (con muesca física entre ambas!)
+    // 2. Lengüetas doradas M-Key con dedos individuales y muesca física real
     createBox(root, {
-      x: 158, y: -14, z: 0, w: 22, h: 60, d: 3.6,
-      color: '#d4a017', frontColor: '#eab308', backColor: '#ca8a04'
+      x: 158, y: -14, z: 0, w: 22, h: 60, d: 3.4,
+      frontBgImg: m2GoldFingersSvg(), backBgImg: m2GoldFingersSvg(),
+      color: '#ca8a04', rightColor: '#facc15'
     });
     createBox(root, {
-      x: 158, y: 36, z: 0, w: 22, h: 18, d: 3.6,
-      color: '#d4a017', frontColor: '#eab308', backColor: '#ca8a04'
+      x: 158, y: 36, z: 0, w: 22, h: 18, d: 3.4,
+      frontBgImg: m2GoldFingersSvg(), backBgImg: m2GoldFingersSvg(),
+      color: '#ca8a04', rightColor: '#facc15'
     });
 
-    // 3. Muesca metálica izquierda del tornillo
-    createCylinderZ(root, { x: -164, y: 0, zBase: -2, r: 9, h: 4.5, topBg: '#94a3b8', sideBg: '#64748b' });
+    // 3. Collarín metálico semicircular del tornillo M.2 (izquierda)
+    createCylinderZ(root, { x: -166, y: 0, zBase: -2.2, r: 9.5, h: 4.5, segs: 12, topBg: 'radial-gradient(circle, #090d14 45%, #cbd5e1 48%, #94a3b8 100%)', sideBg: '#94a3b8' });
 
-    // 4. Controlador NVMe metálico niquelado en relieve 3D (derecha)
+    // 4. Controlador NVMe metálico biselado (doble escalón)
+    createBox(root, { x: 92, y: 0, z: 3.5, w: 52, h: 52, d: 3.5, color: '#475569', radius: 3 });
     createBox(root, {
-      x: 92, y: 0, z: 5, w: 48, h: 48, d: 6.5,
-      color: '#94a3b8',
-      frontColor: 'linear-gradient(135deg, #cbd5e1, #64748b)',
-      frontHtml: `<div style="font-family:monospace;font-size:7px;font-weight:900;color:#0f172a;text-align:center;line-height:1.2">NVMe<br/>CTRL<br/>PCIe 4</div>`
+      x: 92, y: 0, z: 6.5, w: 46, h: 46, d: 4,
+      color: '#cbd5e1',
+      frontColor: 'linear-gradient(135deg, #f1f5f9 0%, #94a3b8 60%, #cbd5e1 100%)',
+      frontHtml: `<div style="font-family:monospace;font-size:7px;font-weight:900;color:#0f172a;text-align:center;line-height:1.2">NVMe<br/>CTRL<br/>PCIe 4</div>`,
+      radius: 4
     });
 
-    // 5. Chip caché DRAM en relieve 3D (centro-derecha)
+    // 5. Caché DRAM y PMIC
     createBox(root, {
-      x: 34, y: 12, z: 4.5, w: 36, h: 48, d: 5.5,
-      color: '#1e2430', frontColor: '#242b38',
-      frontHtml: `<div style="font-family:monospace;font-size:6.5px;color:#94a3b8;text-align:center">DRAM<br/>1GB</div>`
+      x: 34, y: 12, z: 4.5, w: 36, h: 48, d: 4.8,
+      color: '#1b2230', frontColor: 'linear-gradient(145deg, #2d3748, #141923)',
+      frontHtml: `<div style="font-family:monospace;font-size:6.5px;color:#cbd5e1;text-align:center">DRAM<br/>1GB</div>`,
+      radius: 3
     });
+    createBox(root, { x: 126, y: -28, z: 3.6, w: 16, h: 16, d: 3.5, color: '#1e293b', radius: 2 });
 
-    // 6. Dos grandes paquetes de memoria NAND Flash 3D elevados (izquierda y centro-izquierda)
+    // 6. Dos grandes paquetes 3D NAND Flash biselados
     [-112, -44].forEach((nx, i) => {
+      createBox(root, { x: nx, y: 0, z: 3.4, w: 58, h: 74, d: 3, color: '#11161f', radius: 3 });
       createBox(root, {
-        x: nx, y: 0, z: 5.2, w: 56, h: 72, d: 7,
-        color: '#1b2029', frontColor: 'linear-gradient(145deg, #2b3240, #171b24)',
-        frontHtml: `<div style="font-family:monospace;font-size:7.5px;color:#cbd5e1;text-align:center;line-height:1.3">3D NAND<br/>FLASH<br/>512GB #${i + 1}</div>`
+        x: nx, y: 0, z: 6, w: 54, h: 70, d: 4.2,
+        color: '#1f2633', frontColor: 'linear-gradient(145deg, #333d4f 0%, #171c26 100%)',
+        frontHtml: `<div style="font-family:monospace;font-size:7.5px;color:#e2e8f0;text-align:center;line-height:1.35">3D NAND<br/>FLASH<br/>512GB #${i + 1}</div>`,
+        radius: 3
       });
     });
 
-    // 7. Mini condensadores SMD dorados/plateados en fila superior
-    for (let i = 0; i < 6; i++) {
-      createBox(root, { x: 18 + i * 10, y: -32, z: 3.5, w: 5, h: 8, d: 3, color: '#b45309' });
+    // 7. Micro condensadores SMD
+    for (let i = 0; i < 7; i++) {
+      createBox(root, { x: 14 + i * 9.5, y: -32, z: 3.2, w: 4.5, h: 7.5, d: 2.5, color: '#b45309', topColor: '#e2e8f0', bottomColor: '#e2e8f0' });
     }
   }
 
-  /* 4. TARJETA GRÁFICA (GPU) — Radiador aletas + heatpipes cobre + Shroud + 2 Ventiladores 3D + Backplate + Bracket L + Bus PCIe x16 */
+  /* 4. TARJETA GRÁFICA (GPU) — Aletas físicas + 4 heatpipes cilíndricos cobre + Shroud esculpido + 2 ventiladores profundos */
   function buildGpu3D(root) {
-    // 1. Bloque radiador interno de aletas de aluminio (326 x 146 x 30)
-    const finPattern = 'repeating-linear-gradient(90deg, #1b222c 0px, #1b222c 3px, #7a8799 3px, #7a8799 5px)';
-    createBox(root, {
-      x: 6, y: 0, z: 0, w: 326, h: 146, d: 28,
-      color: '#334155',
-      topColor: finPattern, bottomColor: finPattern, rightColor: finPattern
+    // 1. Aletas físicas reales del radiador (capas de aluminio visibles por arriba, abajo y derecha)
+    createFinStack(root, {
+      x: 8, y: 0, zStart: -12, zEnd: 12, count: 7, w: 324, h: 144,
+      bg: 'linear-gradient(90deg, #64748b 0%, #cbd5e1 48%, #475569 100%)', radius: 4
     });
 
-    // 2. Heatpipes de cobre visibles sobresaliendo ligeramente en el canto derecho y superior
-    [-26, 0, 26].forEach((hy) => {
-      createBox(root, {
-        x: 171, y: hy, z: 0, w: 8, h: 10, d: 10,
-        color: '#b45309', topColor: '#f59e0b', rightColor: '#d97706', radius: 4
+    // 2. Cuatro heatpipes CILÍNDRICOS reales de cobre atravesando la tarjeta
+    [-38, -13, 13, 38].forEach((hy) => {
+      createTube(root, {
+        x: 12, y: hy, z: 0, len: 326, r: 4.2, ry: 90,
+        color: 'linear-gradient(180deg, #fbbf24 0%, #b45309 55%, #78350f 100%)',
+        capColor: '#f59e0b', segs: 8
       });
     });
 
     // 3. Backplate metálico trasero (-Z) con ventilación flow-through
     createBox(root, {
-      x: 6, y: 0, z: -18, w: 336, h: 156, d: 6,
+      x: 6, y: 0, z: -18, w: 338, h: 156, d: 5,
       backBgImg: gpuBackplateSvg(),
-      color: '#1c212b', topColor: '#475569'
+      color: '#1c212b', topColor: '#475569', radius: 6
     });
 
-    // 4. Carcasa frontal (Shroud) biselada (+Z)
+    // 4. Carcasa frontal (Shroud) esculpida en 2 escalones con chaflanes metálicos
     createBox(root, {
-      x: 6, y: 0, z: 17, w: 338, h: 158, d: 10,
-      color: '#1b2029',
-      frontColor: 'linear-gradient(135deg, #2b3240 0%, #151921 55%, #232936 100%)',
-      topColor: '#374151', bottomColor: '#11161f',
-      radius: 6
+      x: 6, y: 0, z: 16, w: 340, h: 158, d: 8,
+      color: '#181e28',
+      frontColor: 'linear-gradient(135deg, #2b3445 0%, #121721 52%, #242c3b 100%)',
+      topColor: '#334155', bottomColor: '#0f141e',
+      radius: 10
+    });
+    // Placas biseladas metálicas en el frente del shroud (rompen la forma de caja plana)
+    createBox(root, {
+      x: 6, y: -71, z: 21, w: 292, h: 14, d: 4,
+      color: '#334155', frontColor: 'linear-gradient(90deg, #475569, #1e293b, #475569)', radius: 4
+    });
+    createBox(root, {
+      x: 6, y: 71, z: 21, w: 292, h: 14, d: 4,
+      color: '#334155', frontColor: 'linear-gradient(90deg, #475569, #1e293b, #475569)', radius: 4
     });
 
-    // Franja decorativa superior cepillada con texto
+    // Barra superior luminosa LED en el canto visible desde la torre
     createBox(root, {
-      x: 6, y: -79, z: 12, w: 334, h: 8, d: 16,
-      color: '#272f3d',
-      topColor: '#1e2430',
-      frontColor: '#38bdf8'
+      x: -22, y: -80, z: 8, w: 196, h: 7, d: 10,
+      color: '#0ea5e9',
+      topColor: 'linear-gradient(90deg, #0284c7, #7dd3fc, #38bdf8)',
+      frontColor: '#7dd3fc',
+      glow: '0 0 14px rgba(56, 189, 248, 0.7)',
+      topHtml: `<span style="font-family:Arial,sans-serif;font-size:6.5px;font-weight:900;color:#082f49;letter-spacing:1.5px">GEFORCE / RADEON</span>`,
+      radius: 3
     });
 
-    // 5. DOS VENTILADORES 3D REALES con aspas animadas en la cara frontal (shroud front = z 22)
-    createGpuFan(root, { x: -64, y: 0, z: 25, diameter: 118 });
-    createGpuFan(root, { x: 80, y: 0, z: 25, diameter: 118 });
+    // 5. DOS VENTILADORES AXIALES PROFUNDOS 3D con aro metálico
+    createFan3D(root, { x: -64, y: 0, z: 25, diameter: 118, accentRing: '#64748b' });
+    createFan3D(root, { x: 78, y: 0, z: 25, diameter: 118, accentRing: '#64748b' });
 
-    // 6. Conector de alimentación auxiliar PCIe 8 pines (6+2) en relieve en el canto superior
+    // 6. Conector auxiliar PCIe 8 pines en relieve superior con cavidades visibles
     createBox(root, {
-      x: 104, y: -80, z: -2, w: 42, h: 14, d: 20,
-      color: '#0b0f17', topColor: '#1e293b', borderColor: '#38bdf8',
-      frontHtml: `<span style="font-family:monospace;font-size:7px;font-weight:900;color:#7dd3fc">PCIe 8p</span>`
+      x: 112, y: -81, z: -2, w: 44, h: 13, d: 18,
+      color: '#0b0f17', topColor: '#1e293b',
+      topHtml: `<span style="font-family:monospace;font-size:7px;font-weight:900;color:#7dd3fc">PCIe 8p</span>`,
+      radius: 2
     });
 
-    // 7. Chapa metálica I/O Bracket izquierda (sobresaliendo en "L" con pestaña de tornillo!)
+    // 7. Bracket metálico en L izquierdo con salidas HDMI + 3×DP
     createBox(root, {
-      x: -165, y: 4, z: 0, w: 8, h: 168, d: 44,
+      x: -166, y: 4, z: 0, w: 7, h: 168, d: 42,
       leftBgImg: gpuBracketSvg(),
       color: '#94a3b8', topColor: '#e2e8f0'
     });
-    // Pestaña doblada superior del bracket donde va el tornillo del chasis
     createBox(root, {
-      x: -178, y: -82, z: 0, w: 22, h: 6, d: 36,
-      color: '#cbd5e1', topColor: '#f1f5f9'
+      x: -178, y: -81, z: 0, w: 22, h: 5.5, d: 34,
+      color: '#cbd5e1', topColor: '#f8fafc', radius: 2
     });
 
-    // 8. Conector dorado PCI Express x16 sobresaliendo físicamente por la parte inferior!
+    // 8. Peine dorado realista PCI Express x16 inferior con muesca y seguro
     createBox(root, {
-      x: -36, y: 86, z: -8, w: 174, h: 18, d: 4,
-      color: '#ca8a04', frontColor: '#eab308', backColor: '#ca8a04', bottomColor: '#fde047'
+      x: -36, y: 86, z: -8, w: 174, h: 18, d: 3.6,
+      frontBgImg: pcieFingersSvg(), backBgImg: pcieFingersSvg(),
+      color: '#ca8a04', bottomColor: '#facc15'
     });
-    // Pestaña de retención PCIe derecha
-    createBox(root, {
-      x: 64, y: 84, z: -8, w: 18, h: 14, d: 4,
-      color: '#1e293b'
-    });
+    createBox(root, { x: 64, y: 84, z: -8, w: 18, h: 14, d: 3.6, color: '#1e293b', radius: 2 });
   }
 
-  /* 5. DISCO DURO / SSD SATA 2.5" — Carcasa metálica biselada + tornillos Torx + Conectores SATA en "L" en relieve 3D */
+  /* 5. SSD SATA 2.5" — Carcasa biselada de aluminio cepillado + cavidad SATA en L con pines dorados */
   function buildSsd3D(root) {
-    // 1. Cuerpo principal de aluminio negro mate (264 x 186 x 22)
+    // Cuerpo inferior + escalón biselado superior (sin costuras de caja)
     createBox(root, {
-      x: 0, y: 0, z: 0, w: 264, h: 186, d: 22,
-      color: '#1e232c',
+      x: 0, y: 0, z: 0, w: 266, h: 188, d: 20,
+      color: '#1b2029',
       backBgImg: ssdBackLabelSvg(),
-      topColor: '#374151', leftColor: '#28303d', rightColor: '#28303d', bottomColor: '#13171e',
-      radius: 6
+      topColor: '#374151', leftColor: '#262e3b', rightColor: '#262e3b', bottomColor: '#11161d',
+      radius: 10
     });
-
-    // 2. Tapa superior biselada ligeramente elevada con textura metálica cepillada (+Z)
     createBox(root, {
-      x: 0, y: 0, z: 12.5, w: 254, h: 176, d: 4,
+      x: 0, y: 0, z: 12, w: 254, h: 176, d: 4.5,
       frontImg: 'assets/parts/ssd_sata.png',
-      color: '#252b36', topColor: '#475569',
-      radius: 5
+      color: '#252c38', topColor: '#475569', radius: 8
     });
 
-    // 3. Cuatro tornillos Torx metálicos en relieve en las esquinas superiores
+    // 4 tornillos Torx cilíndricos plateados
     [[-116, -77], [116, -77], [-116, 77], [116, 77]].forEach(([sx, sy]) => {
-      createCylinderZ(root, { x: sx, y: sy, zBase: 14, r: 4.5, h: 2, topBg: '#94a3b8', sideBg: '#475569' });
+      createCylinderZ(root, {
+        x: sx, y: sy, zBase: 14, r: 4.6, h: 2.2, segs: 10,
+        topBg: 'radial-gradient(circle, #334155 25%, #cbd5e1 35%, #64748b 100%)', sideBg: '#475569'
+      });
     });
 
-    // 4. Orificios roscados laterales en los cantos izquierdo y derecho (para atornillar al chasis)
+    // 4 roscas laterales M3 de latón
     [-54, 54].forEach((hy) => {
-      createPlane(root, { x: -132.8, y: hy, z: 0, w: 9, h: 9, ry: -90, bg: '#090d14', radius: '50%', border: '2px solid #94a3b8' });
-      createPlane(root, { x: 132.8, y: hy, z: 0, w: 9, h: 9, ry: 90, bg: '#090d14', radius: '50%', border: '2px solid #94a3b8' });
+      createPlane(root, { x: -133.6, y: hy, z: 0, w: 9, h: 9, ry: -90, bg: '#090d14', radius: '50%', border: '2px solid #eab308' });
+      createPlane(root, { x: 133.6, y: hy, z: 0, w: 9, h: 9, ry: 90, bg: '#090d14', radius: '50%', border: '2px solid #eab308' });
     });
 
-    // 5. CONECTORES SATA EN FORMA DE "L" EN RELIEVE 3D REAL EN EL CANTO INFERIOR (+Y)!
-    // Marco negro rebajado del zócalo SATA
-    createBox(root, {
-      x: -8, y: 95, z: -2, w: 196, h: 10, d: 14,
-      color: '#090d14', bottomColor: '#05080d'
-    });
-    // Lengüeta SATA POWER (15 pines, izquierda) con patilla en L dorada
-    createBox(root, {
-      x: -48, y: 99, z: -2, w: 96, h: 10, d: 5,
-      color: '#111827', bottomColor: '#eab308', frontColor: '#eab308'
-    });
-    createBox(root, {
-      x: -3, y: 99, z: -4, w: 8, h: 10, d: 9,
-      color: '#111827', bottomColor: '#facc15'
-    });
-    // Lengüeta SATA DATA (7 pines, derecha) con patilla en L dorada
-    createBox(root, {
-      x: 48, y: 99, z: -2, w: 54, h: 10, d: 5,
-      color: '#111827', bottomColor: '#eab308', frontColor: '#eab308'
-    });
-    createBox(root, {
-      x: 72, y: 99, z: -4, w: 8, h: 10, d: 9,
-      color: '#111827', bottomColor: '#facc15'
-    });
+    // Cavidad y conectores SATA en L en relieve real
+    createBox(root, { x: -8, y: 95, z: -2, w: 196, h: 9, d: 14, color: '#070b12', bottomColor: '#03060a', radius: 2 });
+    // SATA POWER (15p)
+    createBox(root, { x: -48, y: 99, z: -2, w: 96, h: 10, d: 4.5, color: '#111827', bottomColor: '#facc15', frontColor: '#eab308' });
+    createBox(root, { x: -3, y: 99, z: -4, w: 8, h: 10, d: 9, color: '#111827', bottomColor: '#facc15' });
+    // SATA DATA (7p)
+    createBox(root, { x: 48, y: 99, z: -2, w: 54, h: 10, d: 4.5, color: '#111827', bottomColor: '#facc15', frontColor: '#eab308' });
+    createBox(root, { x: 72, y: 99, z: -4, w: 8, h: 10, d: 9, color: '#111827', bottomColor: '#facc15' });
   }
 
-  /* 6. PLACA BASE ATX — PCB + ~22 bloques 3D reales sobresaliendo (I/O, VRMs, Socket, 4×DDR5, PCIe, Chipset, Pila CMOS, ATX 24p, SATA, Backplate trasero!) */
+  /* 6. PLACA BASE ATX — VRM multi-aleta + palanca metálica LGA + DDR5 con clips + condensadores dorados */
   function buildMotherboard3D(root) {
-    // 1. PCB ATX principal (280 x 314 x 5)
+    // 1. PCB ATX principal con render optimizado
     createBox(root, {
       x: 0, y: 0, z: 0, w: 280, h: 314, d: 5,
-      frontImg: 'assets/parts/motherboard.png',
+      frontImg: 'assets/parts/motherboard.png?v=2',
       backBgImg: moboBackSvg(),
-      color: '#181d25', topColor: '#2d3748', bottomColor: '#0f131a'
+      color: '#171c24', topColor: '#2d3748', bottomColor: '#0f131a', radius: 3
     });
 
-    // 2. Bloque metálico alto de Puertos I/O traseros + Cubierta VRM izquierda (sobresale 30px en +Z!)
+    // 2. Cubierta blindada VRM izquierda + bloque I/O escalonado
     createBox(root, {
-      x: -108, y: -64, z: 17, w: 56, h: 132, d: 30,
-      color: '#272f3d',
-      frontColor: 'linear-gradient(135deg, #374151 0%, #1c222d 60%, #4b5563 100%)',
+      x: -108, y: -64, z: 16, w: 54, h: 132, d: 28,
+      color: '#232b38',
+      frontColor: 'linear-gradient(135deg, #475569 0%, #1c222d 55%, #334155 100%)',
       leftBgImg: moboIoSideSvg(),
-      topColor: '#64748b'
+      topColor: '#64748b', radius: 4
     });
+    // Reborde biselado brillante sobre la cubierta I/O
+    createBox(root, { x: -96, y: -64, z: 31, w: 26, h: 112, d: 3.5, color: '#38bdf8', frontColor: 'linear-gradient(180deg, #64748b, #1e293b)', radius: 2 });
 
-    // 3. Disipador VRM superior estriado (sobresale 22px en +Z!)
+    // 3. Disipador VRM superior con 5 aletas físicas reales
+    for (let i = 0; i < 5; i++) {
+      createBox(root, {
+        x: -16, y: -140 + i * 5.6, z: 13, w: 104, h: 3, d: 22,
+        color: '#334155', topColor: '#64748b', frontColor: '#475569'
+      });
+    }
+
+    // 4. Conector EPS 8 pines
+    createBox(root, { x: -72, y: -144, z: 10, w: 24, h: 14, d: 15, color: '#090d14', topColor: '#334155', radius: 2 });
+
+    // 5. Socket LGA metálico + palanca cilíndrica cromada
     createBox(root, {
-      x: -16, y: -130, z: 13, w: 104, h: 28, d: 22,
-      color: '#1e2430',
-      frontColor: 'repeating-linear-gradient(0deg, #1a202c 0px, #1a202c 4px, #374151 4px, #374151 6px)',
-      topColor: '#475569'
-    });
-
-    // 4. Conector EPS 8 pines (arriba izquierda)
-    createBox(root, { x: -72, y: -144, z: 10, w: 24, h: 14, d: 16, color: '#0b0f17', topColor: '#334155' });
-
-    // 5. Socket CPU LGA metálico en relieve + palanca lateral
-    createBox(root, {
-      x: -6, y: -56, z: 7, w: 58, h: 66, d: 9,
+      x: -6, y: -56, z: 6.5, w: 58, h: 66, d: 8,
       color: '#94a3b8',
       frontColor: 'linear-gradient(135deg, #e2e8f0, #94a3b8)',
-      frontHtml: `<div style="width:36px;height:40px;background:#1e293b;border:2px solid #cbd5e1;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:monospace;font-size:7px;color:#cbd5e1">LGA</div>`
+      frontHtml: `<div style="width:36px;height:40px;background:#1e293b;border:2px solid #cbd5e1;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:monospace;font-size:7px;color:#cbd5e1">LGA</div>`,
+      radius: 4
     });
+    createTube(root, { x: 26, y: -56, z: 8, len: 66, r: 1.8, rx: 90, color: '#cbd5e1', capColor: '#f8fafc', segs: 6 });
 
-    // 6. 4 Ranuras RAM DDR5 verticales sobresaliendo 13px en +Z (alternando negro/gris Dual Channel!)
+    // 6. 4 Ranuras RAM DDR5 con clips superiores/inferiores en relieve
     [68, 79, 90, 101].forEach((rx, idx) => {
       const isGray = idx === 1 || idx === 3;
       createBox(root, {
-        x: rx, y: -48, z: 9, w: 6.5, h: 134, d: 13,
+        x: rx, y: -48, z: 9, w: 6.2, h: 134, d: 13,
         color: isGray ? '#64748b' : '#111827',
-        topColor: isGray ? '#94a3b8' : '#334155',
+        topColor: isGray ? '#cbd5e1' : '#334155',
         frontColor: isGray ? '#475569' : '#090d14'
       });
+      createBox(root, { x: rx, y: -118, z: 10, w: 6.5, h: 7, d: 15, color: isGray ? '#e2e8f0' : '#475569', radius: 1 });
+      createBox(root, { x: rx, y: 22, z: 10, w: 6.5, h: 7, d: 15, color: isGray ? '#e2e8f0' : '#475569', radius: 1 });
     });
 
-    // 7. Conector principal ATX 24 pines (borde medio derecho, 16px altura real!)
-    createBox(root, {
-      x: 127, y: -50, z: 10, w: 14, h: 64, d: 16,
-      color: '#090d14', topColor: '#334155', rightColor: '#1e293b'
-    });
+    // 7. ATX 24p y USB 3.0 interno azul
+    createBox(root, { x: 127, y: -50, z: 10, w: 14, h: 64, d: 16, color: '#090d14', topColor: '#334155', radius: 2 });
+    createBox(root, { x: 127, y: 6, z: 9, w: 12, h: 32, d: 14, color: '#1d4ed8', topColor: '#60a5fa', radius: 2 });
 
-    // 8. Conector interno USB 3.0 (bajo ATX 24p)
-    createBox(root, {
-      x: 127, y: 6, z: 9, w: 12, h: 32, d: 14,
-      color: '#1d4ed8', topColor: '#60a5fa'
-    });
+    // 8. Ranura PCIe x16 reforzada en acero + disipador M.2 de aluminio
+    createBox(root, { x: -24, y: 36, z: 8, w: 114, h: 10, d: 12, color: '#cbd5e1', topColor: '#f8fafc', frontColor: '#1e293b', radius: 2 });
+    createBox(root, { x: 35, y: 36, z: 9, w: 8, h: 15, d: 11, color: '#94a3b8', radius: 2 });
+    createBox(root, { x: -24, y: 12, z: 6, w: 88, h: 18, d: 6, color: '#334155', frontColor: 'linear-gradient(90deg, #475569, #1e293b)', radius: 3 });
+    createBox(root, { x: -64, y: 80, z: 7, w: 34, h: 9, d: 9, color: '#111827' });
+    createBox(root, { x: -64, y: 100, z: 7, w: 34, h: 9, d: 9, color: '#111827' });
+    createBox(root, { x: -24, y: 124, z: 7, w: 112, h: 10, d: 9, color: '#111827' });
 
-    // 9. Ranura PCIe x16 reforzada en acero (brillante y elevada!)
-    createBox(root, {
-      x: -24, y: 36, z: 8, w: 112, h: 10, d: 12,
-      color: '#cbd5e1', topColor: '#f1f5f9', frontColor: '#1e293b'
-    });
-    // Dos ranuras PCIe menores + ranura inferior
-    createBox(root, { x: -64, y: 80, z: 7, w: 34, h: 9, d: 10, color: '#111827' });
-    createBox(root, { x: -64, y: 100, z: 7, w: 34, h: 9, d: 10, color: '#111827' });
-    createBox(root, { x: -24, y: 124, z: 7, w: 112, h: 10, d: 10, color: '#111827' });
+    // 9. Disipador del Chipset escalonado
+    createBox(root, { x: 78, y: 86, z: 8, w: 58, h: 48, d: 10, color: '#1e2430', frontColor: 'linear-gradient(135deg, #374151, #141820)', topColor: '#475569', radius: 4 });
+    createBox(root, { x: 78, y: 86, z: 14, w: 46, h: 36, d: 3.5, color: '#334155', frontColor: 'linear-gradient(135deg, #64748b, #1e293b)', radius: 3 });
 
-    // 10. Disipador del Chipset (bloque de aluminio cepillado abajo-derecha)
-    createBox(root, {
-      x: 78, y: 86, z: 9, w: 56, h: 48, d: 13,
-      color: '#1e2430',
-      frontColor: 'linear-gradient(135deg, #374151, #141820)',
-      topColor: '#475569'
-    });
-
-    // 11. Pila botón CMOS CR2032 cilíndrica plateada en 3D!
+    // 10. Pila CMOS CR2032 cilíndrica 12 caras
     createCylinderZ(root, {
-      x: 24, y: 98, zBase: 2.5, r: 12, h: 5.5,
-      topBg: 'radial-gradient(circle at 35% 35%, #f8fafc, #94a3b8)',
-      sideBg: '#64748b', topText: '3V'
+      x: 24, y: 98, zBase: 2.5, r: 12, h: 5.5, segs: 12,
+      topBg: 'radial-gradient(circle at 35% 35%, #ffffff 0%, #cbd5e1 55%, #64748b 100%)',
+      sideBg: '#94a3b8', topText: '3V'
     });
 
-    // 12. 3 bloques de puertos SATA acodados en el borde inferior derecho
+    // 11. Puertos SATA acodados y F_PANEL
     [68, 92, 116].forEach((sy) => {
-      createBox(root, {
-        x: 132, y: sy, z: 8, w: 16, h: 18, d: 12,
-        color: '#0f172a', rightColor: '#334155', topColor: '#475569'
-      });
+      createBox(root, { x: 132, y: sy, z: 8, w: 16, h: 18, d: 12, color: '#0f172a', rightColor: '#334155', topColor: '#475569', radius: 2 });
     });
+    createBox(root, { x: 108, y: 145, z: 6, w: 30, h: 10, d: 8, color: '#e2e8f0', frontColor: '#f8fafc', radius: 1 });
 
-    // 13. Cabezal F_PANEL blanco (esquina inferior derecha)
-    createBox(root, { x: 108, y: 145, z: 6, w: 30, h: 10, d: 8, color: '#e2e8f0', frontColor: '#f8fafc' });
-
-    // 14. Condensadores sólidos metálicos junto al VRM
+    // 12. Condensadores sólidos VRM plateados y de audio dorados
     [-98, -82, -66, -50, -34].forEach((cy) => {
-      createCylinderZ(root, {
-        x: -54, y: cy, zBase: 2.5, r: 5.5, h: 10,
-        topBg: '#e2e8f0', sideBg: '#94a3b8'
-      });
+      createCylinderZ(root, { x: -54, y: cy, zBase: 2.5, r: 5.2, h: 10, segs: 10, topBg: '#f1f5f9', sideBg: '#94a3b8' });
+    });
+    [118, 130, 142].forEach((ay) => {
+      createCylinderZ(root, { x: -124, y: ay, zBase: 2.5, r: 4.4, h: 9, segs: 10, topBg: '#fef08a', sideBg: '#ca8a04' });
     });
 
-    // 15. Backplate metálico trasero del socket CPU sobresaliendo en -Z!
+    // 13. Backplate trasero metálico del socket
     createBox(root, {
-      x: -6, y: -56, z: -5.5, w: 66, h: 72, d: 6,
+      x: -6, y: -56, z: -5.5, w: 66, h: 72, d: 5.5,
       color: '#64748b', backColor: '#475569',
-      backHtml: `<div style="font-family:monospace;font-size:7px;color:#e2e8f0;text-align:center">SOCKET<br/>BACKPLATE</div>`
-    });
-  }
-
-  /* 7. DISIPADOR / VENTILADOR CPU — Base de cobre + 4 heatpipes + Bloque aletas aluminio + Ventilador 120mm 9 aspas + Cable PWM 4p */
-  function buildCooler3D(root) {
-    const finSide = 'repeating-linear-gradient(90deg, #475569 0px, #475569 3px, #cbd5e1 3px, #cbd5e1 5px)';
-    const finHoriz = 'repeating-linear-gradient(0deg, #475569 0px, #475569 3px, #cbd5e1 3px, #cbd5e1 5px)';
-
-    // 1. Bloque principal del radiador de aletas de aluminio (194 x 186 x 46)
-    createBox(root, {
-      x: 0, y: 0, z: -4, w: 194, h: 186, d: 46,
-      color: '#94a3b8',
-      leftColor: finSide, rightColor: finSide, topColor: finHoriz, bottomColor: finHoriz,
-      frontColor: '#64748b', backColor: '#475569'
-    });
-
-    // 2. Placa de anclaje trasera + 4 patas con tornillos de muelle (en -Z)
-    createBox(root, {
-      x: 0, y: 0, z: -31, w: 154, h: 154, d: 6,
-      color: '#334155', backColor: '#475569'
-    });
-    [[-68, -68], [68, -68], [-68, 68], [68, 68]].forEach(([sx, sy]) => {
-      createCylinderZ(root, { x: sx, y: sy, zBase: -42, r: 7, h: 14, topBg: '#cbd5e1', sideBg: '#64748b' });
-    });
-
-    // 3. Base pulida de COBRE de contacto térmico con la CPU (sobresaliendo en el centro inferior -Z!)
-    createBox(root, {
-      x: 0, y: 0, z: -38, w: 78, h: 78, d: 10,
-      color: '#b45309',
-      backColor: 'linear-gradient(135deg, #f59e0b 0%, #b45309 50%, #fbbf24 100%)',
-      backHtml: `<div style="font-family:monospace;font-size:8px;font-weight:900;color:#451a03;text-align:center">BASE COBRE<br/>CONTACTO CPU</div>`,
+      backHtml: `<div style="font-family:monospace;font-size:7px;color:#e2e8f0;text-align:center">SOCKET<br/>BACKPLATE</div>`,
       radius: 4
     });
+  }
 
-    // 4. Cuatro heatpipes de cobre atravesando de la base hacia las aletas laterales
-    [-24, -8, 8, 24].forEach((hy) => {
-      createBox(root, {
-        x: 0, y: hy, z: -30, w: 204, h: 7, d: 7,
-        color: '#d97706', topColor: '#fbbf24', backColor: '#b45309', radius: 3
+  /* 7. DISIPADOR CPU — 11 aletas físicas reales + 4 heatpipes cilíndricos cobre + 8 tapas superiores + ventilador 120mm */
+  function buildCooler3D(root) {
+    // 1. Pila física REAL de 11 aletas de aluminio separadas por aire!
+    createFinStack(root, {
+      x: 0, y: 0, zStart: -24, zEnd: 16, count: 11, w: 192, h: 180,
+      bg: 'linear-gradient(135deg, #e2e8f0 0%, #94a3b8 50%, #64748b 100%)', radius: 6
+    });
+
+    // 2. Placa de anclaje trasera + 4 columnas con tornillos de muelle
+    createBox(root, { x: 0, y: 0, z: -31, w: 150, h: 150, d: 5, color: '#1e293b', backColor: '#334155', radius: 8 });
+    [[-66, -66], [66, -66], [-66, 66], [66, 66]].forEach(([sx, sy]) => {
+      createCylinderZ(root, { x: sx, y: sy, zBase: -44, r: 6.5, h: 15, segs: 10, topBg: '#e2e8f0', sideBg: '#64748b' });
+    });
+
+    // 3. Base pulida de COBRE en contacto con el IHS de la CPU
+    createBox(root, {
+      x: 0, y: 0, z: -38, w: 80, h: 80, d: 10,
+      color: '#b45309',
+      backColor: 'linear-gradient(135deg, #fde68a 0%, #d97706 45%, #92400e 100%)',
+      backHtml: `<div style="font-family:monospace;font-size:8px;font-weight:900;color:#451a03;text-align:center">BASE COBRE<br/>CONTACTO CPU</div>`,
+      radius: 8
+    });
+
+    // 4. Cuatro heatpipes CILÍNDRICOS de cobre atravesando la base y subiendo por las aletas
+    [-27, -9, 9, 27].forEach((hy) => {
+      // Tramo horizontal inferior por la base
+      createTube(root, {
+        x: 0, y: hy, z: -30, len: 186, r: 4.5, ry: 90,
+        color: 'linear-gradient(180deg, #fcd34d 0%, #d97706 55%, #78350f 100%)',
+        capColor: '#f59e0b', segs: 8
+      });
+      // Dos columnas verticales subiendo a través de las 11 aletas hasta las tapas superiores!
+      [-74, 74].forEach((hx) => {
+        createCylinderZ(root, {
+          x: hx, y: hy, zBase: -30, r: 4.8, h: 52, segs: 10,
+          topBg: 'radial-gradient(circle at 35% 35%, #fef08a, #b45309)',
+          sideBg: '#d97706'
+        });
       });
     });
 
-    // 5. Marco negro del ventilador PWM de 120 mm montado en el frente (+Z)
+    // 5. Marco esculpido del ventilador PWM de 120 mm + almohadillas antivibración en esquinas
     createBox(root, {
-      x: 0, y: 0, z: 27, w: 190, h: 190, d: 18,
-      color: '#181c24',
-      frontColor: 'linear-gradient(145deg, #272d38, #12161d)',
-      topColor: '#334155', bottomColor: '#0f131a',
-      radius: 10
+      x: 0, y: 0, z: 28, w: 188, h: 188, d: 16,
+      color: '#141923',
+      frontColor: 'linear-gradient(145deg, #27303f, #0f131c)',
+      topColor: '#334155', bottomColor: '#0b0f17', radius: 14
+    });
+    [[-82, -82], [82, -82], [-82, 82], [82, 82]].forEach(([px, py]) => {
+      createCylinderZ(root, { x: px, y: py, zBase: 20, r: 8, h: 17, segs: 10, topBg: '#334155', sideBg: '#090d14' });
     });
 
-    // Clips metálicos laterales sujetando el ventilador al radiador
-    createBox(root, { x: -97, y: 0, z: 12, w: 5, h: 120, d: 34, color: '#cbd5e1' });
-    createBox(root, { x: 97, y: 0, z: 12, w: 5, h: 120, d: 34, color: '#cbd5e1' });
+    // Clips metálicos cilíndricos sujetando el ventilador
+    createTube(root, { x: -97, y: 0, z: 10, len: 124, r: 2.2, rx: 90, color: '#cbd5e1', capColor: '#f8fafc', segs: 6 });
+    createTube(root, { x: 97, y: 0, z: 10, len: 124, r: 2.2, rx: 90, color: '#cbd5e1', capColor: '#f8fafc', segs: 6 });
 
-    // 6. Rotor de ventilador de 9 aspas giratorias en la cara frontal del marco (z = 27 + 9 = 36)
-    createGpuFan(root, { x: 0, y: 0, z: 38.5, diameter: 164 });
+    // 6. Ventilador profundo de 9 aspas
+    createFan3D(root, { x: 0, y: 0, z: 38.5, diameter: 162, accentRing: '#475569' });
 
-    // 7. Cable trenzado lateral + conector PWM 4 pines saliendo por la derecha
-    createBox(root, { x: 108, y: 38, z: 18, w: 24, h: 8, d: 8, color: '#111827' });
+    // 7. Cable trenzado cilíndrico + cabezal PWM 4 pines
+    createTube(root, { x: 108, y: 38, z: 18, len: 30, r: 3.4, ry: 90, color: '#1e293b', capColor: '#0f172a', segs: 8 });
     createBox(root, {
-      x: 124, y: 38, z: 18, w: 18, h: 18, d: 14,
+      x: 126, y: 38, z: 18, w: 16, h: 18, d: 12,
       color: '#0f172a', borderColor: '#38bdf8',
-      frontHtml: `<span style="font-family:monospace;font-size:6.5px;font-weight:900;color:#7dd3fc">4P</span>`
+      frontHtml: `<span style="font-family:monospace;font-size:6.5px;font-weight:900;color:#7dd3fc">4P</span>`,
+      radius: 2
     });
   }
 
-  /* ============================================================
-     8. FUENTE DE ALIMENTACIÓN MODULAR ATX 3.1 (PSU)
-     ============================================================ */
+  /* 8. FUENTE DE ALIMENTACIÓN MODULAR ATX 3.1 (PSU) — Toma IEC 3D + Switch I/O rojo + Bloques modulares 3D + Rejilla elevada */
   function buildPsu3D(root) {
     const W = 216;
     const H = 104;
     const D = 176;
 
     const frontLabelSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 104">
-      <rect width="216" height="104" fill="#171d26"/>
-      <rect x="10" y="10" width="196" height="84" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
-      <rect x="10" y="10" width="7" height="84" fill="#eab308"/>
+      <defs>
+        <linearGradient id="psu_m" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#202836"/>
+          <stop offset="100%" stop-color="#11161f"/>
+        </linearGradient>
+      </defs>
+      <rect width="216" height="104" fill="url(#psu_m)"/>
+      <rect x="10" y="10" width="196" height="84" rx="6" fill="#0b1220" stroke="#334155" stroke-width="1.4"/>
+      <rect x="10" y="10" width="8" height="84" rx="3" fill="#eab308"/>
       <text x="28" y="34" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="14" font-weight="900">HWSIM RM850e</text>
       <text x="28" y="50" fill="#facc15" font-family="Consolas, monospace" font-size="10" font-weight="800">850W · 80 PLUS GOLD · ATX 3.1</text>
       <text x="28" y="68" fill="#94a3b8" font-family="Consolas, monospace" font-size="8.5">+12V: 70.8A (850W) · +5V: 20A · +3.3V: 20A</text>
-      <text x="28" y="82" fill="#38bdf8" font-family="Consolas, monospace" font-size="8">FULL MODULAR · PCIe 5.1 (12V-2x6) · OVP/OCP/SCP</text>
+      <text x="28" y="82" fill="#38bdf8" font-family="Consolas, monospace" font-size="8">FULL MODULAR · PCIe 5.1 (12V-2x6) · PFC ACTIVO</text>
     </svg>`);
 
     const rearPanelSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104">
       <rect width="176" height="104" fill="#131922"/>
-      <g fill="#070b12" stroke="#334155" stroke-width="1">
-        <rect x="10" y="12" width="156" height="36" rx="4"/>
-        <path d="M18 22 H158 M18 30 H158 M18 38 H158 M26 14 V46 M44 14 V46 M62 14 V46 M80 14 V46 M98 14 V46 M116 14 V46 M134 14 V46 M152 14 V46" stroke="#1e293b" stroke-width="1.5"/>
-      </g>
-      <rect x="20" y="56" width="52" height="34" rx="4" fill="#090d14" stroke="#64748b" stroke-width="1.6"/>
-      <path d="M33 61 H59 L66 69 V85 H26 V69 Z" fill="#04070c" stroke="#94a3b8" stroke-width="1.3"/>
-      <rect x="44" y="65" width="4" height="8" fill="#eab308"/>
-      <rect x="33" y="72" width="4" height="8" fill="#eab308"/>
-      <rect x="55" y="72" width="4" height="8" fill="#eab308"/>
-      <rect x="86" y="58" width="24" height="30" rx="3" fill="#0f172a" stroke="#ef4444" stroke-width="1.8"/>
-      <text x="98" y="70" text-anchor="middle" fill="#f8fafc" font-family="Consolas, monospace" font-size="9" font-weight="900">I</text>
-      <text x="98" y="83" text-anchor="middle" fill="#f87171" font-family="Consolas, monospace" font-size="9" font-weight="900">0</text>
-      <text x="142" y="76" text-anchor="middle" fill="#94a3b8" font-family="Consolas, monospace" font-size="8">230V AC</text>
+      <rect x="10" y="10" width="156" height="38" rx="4" fill="#060a10" stroke="#334155" stroke-width="1.2"/>
+      <path d="M18 20 H158 M18 29 H158 M18 38 H158 M28 12 V46 M46 12 V46 M64 12 V46 M82 12 V46 M100 12 V46 M118 12 V46 M136 12 V46 M152 12 V46" stroke="#1e293b" stroke-width="1.6"/>
+      <text x="142" y="78" text-anchor="middle" fill="#94a3b8" font-family="Consolas, monospace" font-size="8.5" font-weight="700">230V AC</text>
     </svg>`);
 
-    const modularPanelSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104">
+    const modularBgSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104">
       <rect width="176" height="104" fill="#131922"/>
-      <rect x="10" y="12" width="66" height="24" rx="3" fill="#070b12" stroke="#38bdf8" stroke-width="1.4"/>
-      <text x="43" y="46" text-anchor="middle" fill="#7dd3fc" font-family="Consolas, monospace" font-size="7.5" font-weight="800">24-PIN ATX</text>
-      <rect x="88" y="12" width="38" height="24" rx="3" fill="#070b12" stroke="#eab308" stroke-width="1.5"/>
-      <text x="107" y="46" text-anchor="middle" fill="#fde047" font-family="Consolas, monospace" font-size="7.2" font-weight="800">12V-2x6</text>
-      <rect x="134" y="12" width="32" height="24" rx="3" fill="#070b12" stroke="#60a5fa" stroke-width="1.4"/>
-      <text x="150" y="46" text-anchor="middle" fill="#93c5fd" font-family="Consolas, monospace" font-size="7" font-weight="800">CPU/PCIe</text>
-      <rect x="10" y="58" width="34" height="22" rx="3" fill="#070b12" stroke="#60a5fa" stroke-width="1.3"/>
-      <rect x="52" y="58" width="34" height="22" rx="3" fill="#070b12" stroke="#60a5fa" stroke-width="1.3"/>
-      <rect x="96" y="58" width="30" height="22" rx="3" fill="#070b12" stroke="#fb923c" stroke-width="1.3"/>
-      <rect x="134" y="58" width="30" height="22" rx="3" fill="#070b12" stroke="#fb923c" stroke-width="1.3"/>
-      <text x="48" y="92" text-anchor="middle" fill="#93c5fd" font-family="Consolas, monospace" font-size="7.2">CPU / PCIe 8-PIN</text>
-      <text x="130" y="92" text-anchor="middle" fill="#fdba74" font-family="Consolas, monospace" font-size="7.2">SATA / PERIPH</text>
+      <text x="44" y="47" text-anchor="middle" fill="#7dd3fc" font-family="Consolas, monospace" font-size="7.5" font-weight="800">24-PIN ATX</text>
+      <text x="108" y="47" text-anchor="middle" fill="#fde047" font-family="Consolas, monospace" font-size="7.2" font-weight="800">12V-2x6</text>
+      <text x="150" y="47" text-anchor="middle" fill="#93c5fd" font-family="Consolas, monospace" font-size="7" font-weight="800">CPU/PCIe</text>
+      <text x="48" y="93" text-anchor="middle" fill="#93c5fd" font-family="Consolas, monospace" font-size="7.2">CPU / PCIe 8-PIN</text>
+      <text x="130" y="93" text-anchor="middle" fill="#fdba74" font-family="Consolas, monospace" font-size="7.2">SATA / PERIPH</text>
     </svg>`);
 
-    const fanGrillSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 176">
-      <rect width="216" height="176" fill="#131922"/>
-      <circle cx="108" cy="88" r="70" fill="#070b12" stroke="#475569" stroke-width="2.5"/>
-      <circle cx="108" cy="88" r="54" fill="none" stroke="#334155" stroke-width="1.8"/>
-      <circle cx="108" cy="88" r="36" fill="none" stroke="#334155" stroke-width="1.8"/>
-      <circle cx="108" cy="88" r="18" fill="#1e293b" stroke="#64748b" stroke-width="1.8"/>
-      <g stroke="#475569" stroke-width="2"><line x1="38" y1="88" x2="178" y2="88"/><line x1="108" y1="18" x2="108" y2="158"/></g>
-      <circle cx="20" cy="20" r="4" fill="#64748b"/><circle cx="196" cy="20" r="4" fill="#64748b"/>
-      <circle cx="20" cy="156" r="4" fill="#64748b"/><circle cx="196" cy="156" r="4" fill="#64748b"/>
-    </svg>`);
-
+    // Carcasa principal biselada
     createBox(root, {
       x: 0, y: 0, z: 0, w: W, h: H, d: D,
       color: '#171d26',
       frontBgImg: frontLabelSvg,
       backBgImg: frontLabelSvg,
       leftBgImg: rearPanelSvg,
-      rightBgImg: modularPanelSvg,
-      topColor: '#1b222d',
-      bottomBgImg: fanGrillSvg,
-      borderColor: 'rgba(148,163,184,0.28)'
+      rightBgImg: modularBgSvg,
+      topColor: 'linear-gradient(135deg, #242d3b, #141a24)',
+      bottomColor: '#0e141d',
+      radius: 4
     });
 
+    // Relieves 3D en cara IZQUIERDA (toma IEC C14 + 3 pines latón + interruptor basculante rojo)
+    createBox(root, { x: -W / 2 - 4, y: 20, z: -40, w: 9, h: 32, d: 46, color: '#090d14', leftColor: '#04070c', borderColor: '#475569', radius: 3 });
+    // 3 pines metálicos latón dentro del zócalo IEC C14
+    createTube(root, { x: -W / 2 - 6, y: 14, z: -40, len: 8, r: 1.8, ry: 90, color: '#eab308', capColor: '#fef08a', segs: 6 });
+    createTube(root, { x: -W / 2 - 6, y: 24, z: -50, len: 8, r: 1.8, ry: 90, color: '#eab308', capColor: '#fef08a', segs: 6 });
+    createTube(root, { x: -W / 2 - 6, y: 24, z: -30, len: 8, r: 1.8, ry: 90, color: '#eab308', capColor: '#fef08a', segs: 6 });
+    // Interruptor basculante rojo 0/I inclinado en 3D
+    createBox(root, { x: -W / 2 - 5, y: 20, z: 12, w: 10, h: 28, d: 20, rx: 14, color: '#dc2626', leftColor: '#ef4444', topColor: '#f87171', radius: 2 });
+
+    // Relieves 3D en cara DERECHA (bloques de zócalos modulares sobresaliendo)
+    const modPorts = [
+      { z: -44, y: -26, d: 60, h: 22, col: '#38bdf8' }, // 24-pin ATX
+      { z: 18, y: -26, d: 34, h: 22, col: '#eab308' },  // 12V-2x6
+      { z: 60, y: -26, d: 28, h: 22, col: '#60a5fa' },  // CPU/PCIe
+      { z: -56, y: 18, d: 32, h: 20, col: '#60a5fa' },
+      { z: -16, y: 18, d: 32, h: 20, col: '#60a5fa' },
+      { z: 26, y: 18, d: 28, h: 20, col: '#fb923c' },
+      { z: 62, y: 18, d: 28, h: 20, col: '#fb923c' }
+    ];
+    modPorts.forEach((mp) => {
+      createBox(root, { x: W / 2 + 3.5, y: mp.y, z: mp.z, w: 7, h: mp.h, d: mp.d, color: '#070b12', borderColor: mp.col, radius: 2 });
+    });
+
+    // Ventilador inferior 120 mm con rejilla metálica concéntrica elevada en 3D
     const fanWrap = document.createElement('div');
     fanWrap.className = 'v3d-part';
-    fanWrap.style.transform = `translate3d(0px, ${H / 2 + 1}px, 0px) rotateX(-90deg)`;
-    createGpuFan(fanWrap, { x: 0, y: 0, z: 0, diameter: 118 });
+    fanWrap.style.transform = `translate3d(0px, ${H / 2 + 2}px, 0px) rotateX(-90deg)`;
+    createFan3D(fanWrap, { x: 0, y: 0, z: 0, diameter: 124, accentRing: '#475569', wireGuard: true });
     root.appendChild(fanWrap);
   }
 
-  /* ============================================================
-     9. COMPARATIVA 3D DE CONECTORES DE POTENCIA (ATX / EPS / PCIe / 12V-2x6)
-     ============================================================ */
+  /* 9. COMPARATIVA 3D DE CONECTORES — Divisiones físicas 4+4 / 6+2 + cables cilíndricos trenzados reales */
   function buildConnectors3D(root) {
+    // Base expositora biselada con franja frontal iluminada
     createBox(root, {
-      x: 0, y: 58, z: 0, w: 300, h: 12, d: 112,
-      color: '#1e293b', topColor: '#0f172a',
-      borderColor: 'rgba(56,189,248,0.35)'
+      x: 0, y: 60, z: 0, w: 316, h: 12, d: 128,
+      color: '#131d2e', topColor: 'linear-gradient(135deg, #1e293b, #0f172a)',
+      radius: 4
     });
 
-    const pinGridSvg = (cols, rows, accent, title) => {
+    const pinGridSvg = (cols, rows, accent, title, vbW = 100, vbH = 66) => {
       let cells = '';
-      const cw = 84 / cols;
-      const ch = 46 / rows;
+      const padX = 7;
+      const padTop = 7;
+      const padBot = 16;
+      const cw = (vbW - padX * 2) / cols;
+      const ch = (vbH - padTop - padBot) / rows;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const x = 8 + c * cw + 1.5;
-          const y = 8 + r * ch + 1.5;
-          cells += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(cw - 3).toFixed(1)}" height="${(ch - 3).toFixed(1)}" rx="1.5" fill="#060a12" stroke="#94a3b8" stroke-width="1"/>`;
-          cells += `<rect x="${(x + (cw - 3) * 0.28).toFixed(1)}" y="${(y + (ch - 3) * 0.28).toFixed(1)}" width="${((cw - 3) * 0.44).toFixed(1)}" height="${((ch - 3) * 0.44).toFixed(1)}" fill="#eab308"/>`;
+          const x = padX + c * cw + 1.2;
+          const y = padTop + r * ch + 1.1;
+          const isD = (r + c) % 2 === 1;
+          const cellW = Math.max(3, cw - 2.4);
+          const cellH = Math.max(3, ch - 2.2);
+          cells += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cellW.toFixed(1)}" height="${cellH.toFixed(1)}" rx="${isD ? Math.min(4.2, cellW * 0.35).toFixed(1) : 1.1}" fill="#050810" stroke="#94a3b8" stroke-width="0.9"/>`;
+          cells += `<rect x="${(x + cellW * 0.28).toFixed(1)}" y="${(y + cellH * 0.28).toFixed(1)}" width="${(cellW * 0.44).toFixed(1)}" height="${(cellH * 0.44).toFixed(1)}" fill="#facc15"/>`;
         }
       }
-      return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 68">
-        <rect width="100" height="68" fill="#111827"/>
+      return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vbW} ${vbH}" preserveAspectRatio="none">
+        <rect width="${vbW}" height="${vbH}" fill="#0d1320"/>
         ${cells}
-        <text x="50" y="64" text-anchor="middle" fill="${accent}" font-family="Consolas, monospace" font-size="8.5" font-weight="900">${title}</text>
+        <text x="${vbW / 2}" y="${vbH - 4.5}" text-anchor="middle" fill="${accent}" font-family="Consolas, monospace" font-size="8.2" font-weight="900">${title}</text>
       </svg>`);
     };
 
-    // 1. ATX 24-pin
-    createBox(root, {
-      x: -102, y: -12, z: 0, w: 46, h: 124, d: 34,
-      color: '#111827', frontBgImg: pinGridSvg(2, 6, '#38bdf8', 'ATX 24P'),
-      borderColor: '#38bdf8'
-    });
-    createBox(root, { x: -75, y: -12, z: 0, w: 9, h: 34, d: 18, color: '#0284c7', borderColor: '#7dd3fc' });
+    const addCableBundle = (cx, cy, zBack, strands, wireColors) => {
+      strands.forEach(([dx, dy], idx) => {
+        createTube(root, {
+          x: cx + dx, y: cy + dy, z: zBack - 24, len: 48, r: 3.1,
+          color: wireColors[idx % wireColors.length],
+          capColor: '#090d14', segs: 6
+        });
+      });
+    };
 
-    // 2. CPU EPS 4+4
-    createBox(root, {
-      x: -30, y: 12, z: 0, w: 62, h: 50, d: 36,
-      color: '#111827', frontBgImg: pinGridSvg(4, 2, '#facc15', 'CPU EPS 4+4'),
-      borderColor: '#f59e0b'
-    });
-    createBox(root, { x: -30, y: -17, z: 0, w: 22, h: 10, d: 24, color: '#d97706', borderColor: '#fde047' });
+    // 1. ATX 24-pin (2x12 = 24 pines reales de arriba a abajo + pestaña lateral azul + 8 cables traseros)
+    createBox(root, { x: -108, y: -12, z: 6, w: 46, h: 118, d: 34, color: '#111827', frontBgImg: pinGridSvg(2, 12, '#38bdf8', 'ATX 24P', 58, 146), borderColor: '#38bdf8', radius: 3 });
+    createBox(root, { x: -81, y: -12, z: 6, w: 8, h: 36, d: 22, color: '#0284c7', topColor: '#38bdf8', radius: 2 });
+    addCableBundle(-108, -12, -11, [[-10, -40], [10, -40], [-10, -14], [10, -14], [-10, 14], [10, 14], [-10, 38], [10, 38]], ['#facc15', '#ef4444', '#f97316', '#1e293b']);
 
-    // 3. GPU PCIe 6+2
-    createBox(root, {
-      x: 46, y: 12, z: 0, w: 62, h: 50, d: 36,
-      color: '#111827', frontBgImg: pinGridSvg(4, 2, '#60a5fa', 'GPU PCIe 6+2'),
-      borderColor: '#38bdf8'
-    });
-    createBox(root, { x: 39, y: -17, z: 0, w: 22, h: 10, d: 24, color: '#0ea5e9', borderColor: '#bae6fd' });
+    // 2. CPU EPS 4+4 (DOS BLOQUES FÍSICOS SEPARADOS mostrando la división 4+4!)
+    createBox(root, { x: -46, y: 12, z: 6, w: 30, h: 48, d: 36, color: '#111827', frontBgImg: pinGridSvg(2, 2, '#facc15', '4P'), borderColor: '#f59e0b', radius: 2 });
+    createBox(root, { x: -13, y: 12, z: 6, w: 30, h: 48, d: 36, color: '#111827', frontBgImg: pinGridSvg(2, 2, '#facc15', '+4P'), borderColor: '#f59e0b', radius: 2 });
+    // Clip centrado cubriendo ambos bloques 4+4
+    createBox(root, { x: -29.5, y: -15, z: 6, w: 22, h: 9, d: 26, color: '#d97706', topColor: '#fde047', radius: 2 });
+    addCableBundle(-29.5, 12, -12, [[-18, -10], [0, -10], [18, -10], [-18, 10], [0, 10], [18, 10]], ['#facc15', '#facc15', '#facc15', '#1e293b', '#1e293b', '#1e293b']);
 
-    // 4. 12V-2x6 (16-pin moderno 600W)
-    createBox(root, {
-      x: 114, y: 18, z: 0, w: 50, h: 38, d: 34,
-      color: '#111827', frontBgImg: pinGridSvg(6, 2, '#4ade80', '12V-2x6'),
-      borderColor: '#22c55e'
-    });
-    createBox(root, { x: 114, y: -4, z: 0, w: 18, h: 8, d: 20, color: '#16a34a', borderColor: '#86efac' });
-    createBox(root, { x: 114, y: 40, z: 4, w: 26, h: 8, d: 18, color: '#0f172a', borderColor: '#4ade80' });
+    // 3. GPU PCIe 6+2 (BLOQUE 6p + BLOQUE +2p FÍSICAMENTE SEPARADO!)
+    createBox(root, { x: 40, y: 12, z: 6, w: 44, h: 48, d: 36, color: '#111827', frontBgImg: pinGridSvg(3, 2, '#60a5fa', 'PCIe 6P'), borderColor: '#38bdf8', radius: 2 });
+    createBox(root, { x: 73, y: 12, z: 4, w: 18, h: 48, d: 34, color: '#111827', frontBgImg: pinGridSvg(1, 2, '#60a5fa', '+2'), borderColor: '#38bdf8', radius: 2 });
+    // Clip desplazado SOLO sobre los 6 pines principales!
+    createBox(root, { x: 40, y: -15, z: 6, w: 22, h: 9, d: 26, color: '#0284c7', topColor: '#7dd3fc', radius: 2 });
+    addCableBundle(48, 12, -12, [[-16, -10], [0, -10], [16, -10], [-16, 10], [0, 10], [16, 10]], ['#1e293b', '#1e293b', '#1e293b', '#38bdf8', '#38bdf8', '#38bdf8']);
 
+    // 4. 12V-2x6 (16-pin moderno 600W + 4 pines Sense inferiores)
+    createBox(root, { x: 120, y: 16, z: 6, w: 50, h: 36, d: 34, color: '#111827', frontBgImg: pinGridSvg(6, 2, '#4ade80', '12V-2x6'), borderColor: '#22c55e', radius: 3 });
+    createBox(root, { x: 120, y: -6, z: 6, w: 18, h: 8, d: 22, color: '#16a34a', topColor: '#86efac', radius: 2 });
+    createBox(root, { x: 120, y: 38, z: 10, w: 28, h: 8, d: 18, color: '#070b12', borderColor: '#4ade80', frontHtml: `<span style="font-family:monospace;font-size:6px;color:#86efac">4 SENSE</span>`, radius: 1 });
+    addCableBundle(120, 16, -11, [[-14, -7], [0, -7], [14, -7], [-14, 7], [0, 7], [14, 7]], ['#22c55e', '#1e293b', '#22c55e', '#1e293b', '#22c55e', '#1e293b']);
+
+    // Placa frontal de rótulos en la base expositora
     createPlane(root, {
-      x: 0, y: 58, z: 57, w: 294, h: 12,
-      bg: '#0f172a',
+      x: 0, y: 60, z: 65, w: 308, h: 12,
+      bg: '#0b1220',
       html: `<div style="display:flex;justify-content:space-around;width:100%;font-family:Consolas,monospace;font-size:8.5px;font-weight:800;color:#e2e8f0">
         <span style="color:#7dd3fc">ATX 24-PIN</span>
         <span style="color:#fde047">EPS 4+4 (CPU)</span>
@@ -1004,11 +1138,11 @@
     mobo: {
       id: 'mobo',
       title: 'Placa Base ATX — Maqueta 3D Interactiva',
-      subtitle: 'Gira en cualquier ángulo para ver los disipadores VRM, el bloque I/O, las 4 ranuras DDR5, la pila CMOS, los puertos SATA y el backplate trasero.',
+      subtitle: 'Gira en cualquier ángulo para ver los disipadores VRM multi-aleta, el bloque I/O, la palanca del socket LGA, las 4 ranuras DDR5, la pila CMOS y el backplate trasero.',
       defaultRot: { x: -24, y: -28 },
       edgeRot: { x: -16, y: 74 },
       sideLabels: {
-        front: 'Cara superior: Disipadores VRM, Socket LGA, 4× DDR5, PCIe x16 reforzada, Chipset y pila CMOS',
+        front: 'Cara superior: Disipadores VRM multi-aleta, Socket LGA con palanca, 4× DDR5 con pestañas, PCIe acero, M.2 shield y pila CMOS',
         back: 'Cara trasera PCB: Backplate metálico del socket CPU y puntos de soldadura (usar separadores)',
         edge: 'Cantos: Bloque de puertos traseros I/O (izq.) y conectores SATA acodados a 90° (der.)'
       },
@@ -1017,25 +1151,25 @@
     cpu: {
       id: 'cpu',
       title: 'Procesador (CPU) — Maqueta 3D Interactiva',
-      subtitle: 'Observa el IHS metálico escalonado sobre el sustrato verde y gira 180° para inspeccionar los contactos dorados LGA y condensadores SMD inferiores.',
+      subtitle: 'Observa el IHS metálico biselado con alas laterales sobre el sustrato con muescas y gira 180° para ver los contactos dorados LGA y condensadores SMD.',
       defaultRot: { x: -26, y: 30 },
       edgeRot: { x: -72, y: 18 },
       sideLabels: {
-        front: 'Cara superior: IHS metálico niquelado en relieve, sustrato multicapa y triángulo Pin 1',
+        front: 'Cara superior: IHS metálico biselado con alas laterales, muescas de alineación y triángulo Pin 1',
         back: 'Cara inferior: Matriz de contactos dorados LGA y condensadores SMD centrales (¡no tocar!)',
-        edge: 'Perfil lateral: Doble escalón del IHS metálico sobre el sustrato verde PCB'
+        edge: 'Perfil lateral: Doble escalón del IHS metálico sobre el sustrato multicapa con muescas laterales'
       },
       build: buildCpu3D
     },
     ram: {
       id: 'ram',
       title: 'Memoria RAM DDR5 — Maqueta 3D Interactiva',
-      subtitle: 'Gira la memoria para inspeccionar el disipador biselado de doble cara, el difusor superior y el peine de 288 contactos dorados con la muesca física DDR5.',
+      subtitle: 'Gira la memoria para inspeccionar el disipador alado biselado, la barra superior difusora y el peine de 288 contactos dorados con la muesca física DDR5.',
       defaultRot: { x: -22, y: -26 },
       edgeRot: { x: 64, y: -12 },
       sideLabels: {
-        front: 'Cara frontal: Disipador de aluminio azul anodizado con relieve y barra superior',
-        back: 'Cara trasera: Etiqueta técnica DDR5-6000 (PC5-48000 · CL30 · 1,35 V XMP / 1,1 V JEDEC)',
+        front: 'Cara frontal: Disipador de aluminio azul alado con relieve y barra difusora superior',
+        back: 'Cara trasera: Etiqueta técnica DDR5-6000 (PC5-48000 · CL30 · 1,35 V XMP / 1,1 V JEDEC · PMIC)',
         edge: 'Canto inferior: 288 contactos dorados sobresaliendo con muesca física descentrada DDR5'
       },
       build: buildRam3D
@@ -1043,78 +1177,78 @@
     cooler: {
       id: 'cooler',
       title: 'Disipador / Ventilador CPU — Maqueta 3D Interactiva',
-      subtitle: 'Gira el disipador para observar el ventilador PWM de 9 aspas, las aletas de aluminio, los 4 heatpipes de cobre, la base de contacto inferior y el conector PWM 4 pines.',
-      defaultRot: { x: -24, y: 28 },
+      subtitle: 'Gira el disipador para observar las 11 aletas reales de aluminio separadas, los 4 heatpipes cilíndricos de cobre, la base de contacto inferior y el ventilador PWM 120 mm.',
+      defaultRot: { x: -24, y: 30 },
       edgeRot: { x: -18, y: 76 },
       sideLabels: {
-        front: 'Cara superior: Ventilador PWM 120 mm de 9 aspas con marco antivibración y clips metálicos',
-        back: 'Cara inferior: Base pulida de cobre de contacto con la CPU (aquí apoya la pasta térmica) y 4 anclajes',
-        edge: 'Cantos: Bloque de aletas de aluminio, 4 heatpipes de cobre y cable PWM 4 pines hacia CPU_FAN'
+        front: 'Cara superior: Ventilador PWM 120 mm de 9 aspas profundas, almohadillas de esquina y clips metálicos',
+        back: 'Cara inferior: Base pulida de cobre de contacto con la CPU (pasta térmica) y 4 anclajes con muelle',
+        edge: 'Cantos: 11 aletas físicas de aluminio, 4 heatpipes cilíndricos de cobre y cable trenzado PWM 4 pines'
       },
       build: buildCooler3D
     },
     gpu: {
       id: 'gpu',
       title: 'Tarjeta Gráfica (GPU) — Maqueta 3D Interactiva',
-      subtitle: 'Explora los dos ventiladores con aspas giratorias, las aletas del radiador y heatpipes de cobre, el conector PCIe 8p, el backplate trasero y las salidas HDMI/DP.',
+      subtitle: 'Explora los 2 ventiladores profundos, las aletas físicas del radiador con 4 heatpipes cilíndricos de cobre, la barra LED, el backplate flow-through y el bus PCIe x16.',
       defaultRot: { x: -20, y: 28 },
       edgeRot: { x: -16, y: 78 },
       sideLabels: {
-        front: 'Cara frontal: Carcasa shroud con 2 ventiladores 3D activos y bus PCIe x16 inferior',
+        front: 'Cara frontal: Shroud biselado con 2 ventiladores axiales 3D y peine dorado PCIe x16 inferior',
         back: 'Cara trasera: Backplate metálico rígido con X-bracket del núcleo GPU y ventilación flow-through',
-        edge: 'Cantos: Bracket metálico en L con HDMI/DisplayPort, radiador con heatpipes y conector PCIe 8p'
+        edge: 'Cantos: Bracket L con HDMI/3×DP, aletas reales con 4 heatpipes de cobre, barra LED y conector PCIe 8p'
       },
       build: buildGpu3D
     },
     m2: {
       id: 'm2',
       title: 'SSD M.2 NVMe 2280 — Maqueta 3D Interactiva',
-      subtitle: 'Inspecciona los chips 3D NAND Flash, la caché DRAM y el controlador NVMe metálico en relieve, el conector M-Key físico y la cara trasera del PCB.',
+      subtitle: 'Inspecciona el PCB con pistas de cobre, 2× 3D NAND biselados, caché DRAM, controlador metálico, collarín de tornillo y dedos dorados M-Key.',
       defaultRot: { x: -28, y: 24 },
       edgeRot: { x: -64, y: -22 },
       sideLabels: {
-        front: 'Cara superior: 2× 3D NAND Flash, caché DRAM, controlador NVMe metálico y conector M-Key',
+        front: 'Cara superior: 2× 3D NAND Flash, caché DRAM, controlador NVMe metálico y lengüetas doradas M-Key',
         back: 'Cara inferior: PCB negro con trazas de cobre y especificaciones PCIe 4.0 x4 (22 × 80 mm)',
-        edge: 'Perfil: Espesor ultradelgado con chips en relieve y doble lengüeta dorada M-Key'
+        edge: 'Perfil: Espesor ultradelgado con chips en relieve, collarín de anclaje y doble lengüeta M-Key'
       },
       build: buildM23D
     },
     ssd: {
       id: 'ssd',
       title: 'Disco Duro / SSD SATA 2.5" — Maqueta 3D Interactiva',
-      subtitle: 'Gira la unidad para ver la carcasa biselada con tornillos Torx, la etiqueta trasera, las roscas laterales y los conectores SATA en forma de "L" en relieve.',
+      subtitle: 'Gira la unidad para ver la carcasa biselada de aluminio cepillado con tornillos Torx, roscas laterales M3 de latón y los conectores SATA en "L" con pines dorados.',
       defaultRot: { x: -24, y: -28 },
       edgeRot: { x: 68, y: 8 },
       sideLabels: {
-        front: 'Cara superior: Carcasa de aluminio negro mate con tapa biselada y 4 tornillos Torx',
-        back: 'Cara inferior: Etiqueta técnica SATA III 6 Gbps y 4 orificios roscados M3',
-        edge: 'Canto inferior: Conectores SATA Alimentación (15p) y Datos (7p) con guía física en forma de "L"'
+        front: 'Cara superior: Carcasa de aluminio negro mate biselada con 4 tornillos Torx metálicos',
+        back: 'Cara inferior: Etiqueta técnica SATA III 6 Gbps y 4 orificios roscados M3 de latón',
+        edge: 'Canto inferior: Cavidad y conectores SATA Alimentación (15p) y Datos (7p) con guía en "L"'
       },
       build: buildSsd3D
     },
     psu: {
       id: 'psu',
       title: 'Fuente de Alimentación Modular ATX 3.1 — Maqueta 3D Interactiva',
-      subtitle: 'Gira la fuente 360° para inspeccionar el ventilador inferior, la rejilla trasera con toma IEC C14 + interruptor 0/I y el panel de conectores modulares.',
+      subtitle: 'Gira la fuente 360° para inspeccionar el ventilador con rejilla circular elevada, la toma IEC C14 con 3 pines de latón + interruptor rojo 0/I y los bloques modulares en 3D.',
       defaultRot: { x: -22, y: 34 },
       edgeRot: { x: -10, y: -88 },
       sideLabels: {
         front: 'Lateral visible: Etiqueta técnica 850W · 80 Plus Gold · ATX 3.1 y distribución de raíles +12V/+5V/+3,3V',
-        back: 'Lateral interior: Chasis metálico negro mate y especificación de protecciones eléctricas',
-        edge: 'Paneles laterales: Izquierda (toma IEC C14 + interruptor 0/I + rejilla) · Derecha (puertos modulares 24P, CPU/PCIe, 12V-2x6 y SATA)'
+        back: 'Lateral interior: Chasis metálico negro mate biselado y especificación de protecciones',
+        edge: 'Paneles laterales: Toma IEC C14 con 3 pines + interruptor rojo 0/I (izq.) · Bloques modulares 3D (der.)'
       },
       build: buildPsu3D
     },
     connectors: {
       id: 'connectors',
       title: 'Conectores de Potencia (ATX 24p · EPS 4+4 · PCIe 6+2 · 12V-2x6) — 3D',
-      subtitle: 'Compara en 3D la forma, tamaño y posición de los clips de los conectores eléctricos principales para no confundir nunca CPU EPS con GPU PCIe.',
-      defaultRot: { x: -18, y: 22 },
+      subtitle: 'Observa en 3D la división física real de EPS 4+4 frente a PCIe 6+2, la posición distinta de sus clips, los 4 pines Sense de 12V-2x6 y sus mazos de cables traseros.',
+      defaultRot: { x: -18, y: 24 },
       edgeRot: { x: -58, y: 0 },
       sideLabels: {
-        front: 'Cara frontal de acople: cavidades con contactos dorados (ATX 24p, EPS 4+4, PCIe 6+2 y 12V-2x6)',
-        back: 'Cara trasera: salida de mazos de cables y cuerpos plásticos moldeados',
-        edge: 'Vista superior/lateral: observa la posición de los clips de seguridad (lateral en ATX, centrado en EPS, desplazado sobre 6p en PCIe)'
+        front: 'Cara frontal de acople: cavidades cuadradas/biseladas con contactos dorados y división física 4+4 vs 6+2',
+        back: 'Cara trasera: salida de mazos cilíndricos de cables por conector',
+        edge: 'Vista superior/lateral: compara los clips (lateral en ATX, centrado en EPS 4+4, desplazado sobre 6p en PCIe 6+2)'
       },
       build: buildConnectors3D
     }
@@ -1131,11 +1265,6 @@
   let autoSpin = false;
   let rafId = null;
 
-  /**
-   * Aplica la transformación CSS 3D actual (`scale`, `rotateX`, `rotateY`) al contenedor
-   * `#viewer3d-object`, actualiza la insignia de ángulos y deduce qué cara está viendo
-   * el usuario (`front`, `back` o `edge`) para mostrar la nota didáctica contextual.
-   */
   function updateTransform() {
     const obj = document.getElementById('viewer3d-object');
     if (!obj || !currentModel) return;
@@ -1160,7 +1289,6 @@
     }
   }
 
-  /** Bucle `requestAnimationFrame` para el giro continuo en el eje Y. */
   function tickAutoSpin() {
     if (!autoSpin) return;
     rotY = (rotY + 0.65) % 360;
@@ -1168,7 +1296,6 @@
     rafId = requestAnimationFrame(tickAutoSpin);
   }
 
-  /** Detiene la rotación automática y libera el `requestAnimationFrame` activo. */
   function stopAutoSpin() {
     autoSpin = false;
     if (rafId) {
@@ -1179,10 +1306,6 @@
     if (btn) btn.classList.remove('active');
   }
 
-  /**
-   * Registra los listeners del visor una única vez (protegido con `arena.dataset.bound`):
-   * arrastre orbital Pointer Events (ratón/táctil), rueda de zoom y botones de vistas predefinidas.
-   */
   function bindOnce() {
     const arena = document.getElementById('viewer3d-arena');
     if (!arena || arena.dataset.bound) return;
@@ -1254,7 +1377,6 @@
     });
   }
 
-  /** API pública del Visor 3D consumida por `app.js` (Modo Aprender) y `explore.js` (Modo Explorar). */
   PCSim.Viewer3D = {
     MODELS,
 

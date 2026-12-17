@@ -15,7 +15,7 @@ Principios de diseño obligatorios:
 - **100 % estático y offline:** HTML5, CSS3 y JavaScript vanilla (ES6+). Sin Node.js, sin bundlers, sin frameworks externos ni CDN. Debe funcionar abriendo `index.html` directamente mediante `file://`, publicado en GitHub Pages o descomprimido en Moodle.
 - **Namespace global único (`window.PCSim`):** en lugar de ES Modules (`import`/`export`, bloqueados por CORS bajo `file://`), cada archivo JavaScript usa un patrón IIFE `(function (global) { ... })(window)` y adjunta sus datos o API al objeto global `window.PCSim`.
 - **Interacción dual:** todas las acciones de montaje soportan tanto **arrastrar y soltar (HTML5 Drag & Drop)** como **clic en componente → clic en destino** (tablets y pizarras digitales).
-- **Persistencia local opcional (solo Modo Aprender y Pizarra):** el progreso del Modo Aprender se guarda automáticamente en `localStorage` (`hwsim_learn_session_v1`) para poder reanudar prácticas largas y la preferencia de Modo Pizarra en `hwsim_board_mode`. El **Modo Examen** nunca persiste ni lee datos previos.
+- **Persistencia local opcional + SCORM 1.2:** el progreso del Modo Aprender (`hwsim_learn_session_v1`), preferencias visuales (`hwsim_board_mode`, `hwsim_colorblind_mode`), casos resueltos de Compatibilidad (`hwsim_compat_v1`) y Averías (`hwsim_troubleshoot_v1`), banco de preguntas test (`hwsim_study_quiz_v1`) y tiempo acumulado de estudio (`hwsim_usage_stats_v1`) se guardan en `localStorage` y, cuando se ejecuta en Moodle, se sincronizan con **SCORM 1.2** (`js/scorm.js`). El **Modo Examen** nunca restaura sesiones incompletas previas.
 
 ---
 
@@ -23,34 +23,37 @@ Principios de diseño obligatorios:
 
 ```text
 simulador-pc-moderno/
-├── index.html                  # Esqueleto DOM, capas del escenario, modales y carga ordenada de scripts
+├── index.html                  # Esqueleto DOM, 5 modos, capas del escenario, modales y carga ordenada de scripts
+├── imsmanifest.xml             # Manifiesto SCORM 1.2 para subir el simulador como actividad evaluable en Moodle
 ├── verificador.html            # Verificador docente 100 % offline de tokens HWSIM1 / CSV / códigos PDF
-├── README.md                   # Guía funcional, despliegue (GitHub Pages / local / Moodle) y tabla de niveles
+├── README.md                   # Guía funcional, despliegue (GitHub Pages / local / Moodle SCORM) y tabla de niveles
 ├── documentación.md            # Esta documentación técnica detallada para humanos y agentes
 ├── css/
-│   └── styles.css              # Todos los estilos (~6.010 líneas): tema Cisco, Pizarra, impresión A4, 16:9, flujo aire, compatibilidad, conectores/voltajes, UEFI, SO-Linux, Explorar y 3D
-├── js/                         # 14 módulos IIFE (orden de carga ESTRICTO)
-│   ├── config.js               # 1. Niveles (fpb/smr/asir) y vistas (PCSim.LEVELS, PCSim.VIEWS)
-│   ├── curriculum-andalucia.js # 2. Normativa BOJA y motor de notas por CE (PCSim.Curriculum)
-│   ├── audio.js                # 3. Efectos sonoros Web Audio API (PCSim.Audio)
-│   ├── phases.js               # 4. 9 fases, 43 pasos, iconos SVG y ranuras RAM (PCSim.PHASES, CABLE_ICONS, RAM_SLOTS)
-│   ├── cable-connectors.js     # 5. Catálogo, renderizados SVG y ficha eléctrica/señal de 14 conectores + raíles ATX (PCSim.CableConnectors)
-│   ├── learn-details.js        # 6. Fichas ampliadas y ejemplos comerciales del Modo Aprender (PCSim.LEARN_DETAILS)
-│   ├── viewer3d.js             # 7. Motor 3D CSS 360° con 9 modelos multi-pieza (PCSim.Viewer3D)
-│   ├── uefi.js                 # 8. Simulador UEFI/BIOS de Fase 8 (PCSim.UEFI)
-│   ├── os-installer.js         # 9. Simulador de instalación SO-Linux 24.04 LTS de Fase 9 (PCSim.OSInstaller)
-│   ├── compatibility.js        # 10. Reto de Compatibilidad Hardware con 6 casos prácticos (PCSim.Compatibility)
-│   ├── explore.js              # 11. Modo Explorar con 12 fichas, hotspots y mini-tests (PCSim.Explore)
-│   ├── pdf-report.js           # 12. Generador binario PDF 1.4, CSV y verificador HWSIM offline (PCSim.PdfReport)
-│   ├── stage.js                # 13. Motor de renderizado 16:9, capas PNG/SVG, flujo de aire y hotspots (PCSim.Stage)
-│   └── app.js                  # 14. Controlador principal, estado global, eventos y ciclo de vida
+│   └── styles.css              # Todos los estilos (~7.120 líneas): tema Cisco, Pizarra, Daltonismo WCAG, 5 modos, Benchmarks, Estudio, UEFI, SO-Linux y 3D
+├── js/                         # 19 módulos IIFE (orden de carga ESTRICTO)
+│   ├── scorm.js                # 1. Wrapper SCORM 1.2 (Moodle) y registro de tiempo de estudio por modo (PCSim.SCORM)
+│   ├── config.js               # 2. Niveles (fpb/smr/asir) y vistas (PCSim.LEVELS, PCSim.VIEWS)
+│   ├── curriculum-andalucia.js # 3. Normativa BOJA y motor de notas por CE (PCSim.Curriculum)
+│   ├── audio.js                # 4. Efectos sonoros Web Audio API + pitidos POST (PCSim.Audio)
+│   ├── phases.js               # 5. 9 fases, 43 pasos, iconos SVG y ranuras RAM (PCSim.PHASES, CABLE_ICONS, RAM_SLOTS)
+│   ├── cable-connectors.js     # 6. Catálogo, renderizados SVG y ficha eléctrica/señal de 14 conectores + raíles ATX (PCSim.CableConnectors)
+│   ├── learn-details.js        # 7. Fichas ampliadas y ejemplos comerciales del Modo Aprender (PCSim.LEARN_DETAILS)
+│   ├── viewer3d.js             # 8. Motor 3D CSS 360° con 9 modelos multi-pieza (PCSim.Viewer3D)
+│   ├── uefi.js                 # 9. Simulador UEFI/BIOS de Fase 8 (PCSim.UEFI)
+│   ├── os-installer.js         # 10. Simulador de instalación SO-Linux 24.04 LTS + laboratorio terminal (PCSim.OSInstaller)
+│   ├── compatibility.js        # 11. Reto de Compatibilidad Hardware con 6 casos prácticos (PCSim.Compatibility)
+│   ├── explore.js              # 12. Modo Explorar con 12 fichas, hotspots y mini-tests (PCSim.Explore)
+│   ├── troubleshoot.js         # 13. Modo Averías independiente con 7 casos, pitidos POST y LEDs EZ-Debug (PCSim.Troubleshoot)
+│   ├── psu-calc.js             # 14. Modo Calculadora PSU, raíles +12 V, 80 Plus y SAI/UPS (PCSim.PsuCalc)
+│   ├── benchmarks.js           # 15. Monitor de sensores, temperaturas y benchmarks solo en Modo Aprender (PCSim.Benchmarks)
+│   ├── study-hub.js            # 16. Glosario buscable (32 términos), 50 preguntas test y Progreso Global solo en Aprender (PCSim.StudyHub)
+│   ├── pdf-report.js           # 17. Generador binario PDF 1.4, CSV (con tiempo de estudio) y verificador HWSIM offline (PCSim.PdfReport)
+│   ├── stage.js                # 18. Motor de renderizado 16:9, capas de modos, flujo térmico y hotspots (PCSim.Stage)
+│   └── app.js                  # 19. Controlador principal, 5 modos, accesibilidad, eventos y ciclo de vida
 └── assets/
     ├── logo-retro-pc.svg       # Logotipo SVG (cabecera, modal bienvenida y favicon)
     ├── stages/                 # 3 fondos 16:9 calibrados
-    │   ├── stage_case_interior.jpg
-    │   ├── stage_motherboard_top.jpg
-    │   └── stage_case_rear.jpg
-    └── parts/                  # 17 PNG transparentes de componentes, cables, tornillos y panel lateral
+    └── parts/                  # 26 PNG transparentes optimizados (componentes, todos los cables internos/externos y SAI/UPS)
 ```
 
 ### Grafo de dependencias entre módulos
@@ -97,6 +100,8 @@ renderAll()
 | `'learn'` | *(ninguna)* | Montaje guiado libre. Permite ver instrucciones, usar `💡 Pista` sin penalización, abrir la guía `⚡ Conectores y voltajes`, pulsar `Saltar fase →`, cambiar de fase en cualquier orden, abrir fichas ampliadas (`#learn-part-card` con voltajes/señales en cables) y el Visor 3D. |
 | `'exam'` | `.exam-mode` | Evaluación cronometrada iniciada desde `#exam-start-modal`. Oculta instrucciones y `Saltar fase →`, bloquea fases futuras (`idx > maxReachedPhaseIndex`), reduce/oculta guías de hotspots, registra errores y pistas por `stepId` en `state.exam`, evalúa los Criterios de Evaluación BOJA y habilita la descarga del PDF oficial. |
 | `'explore'` | `.explore-mode` | Sustituye el escenario de montaje por `#explore-layer`. El acordeón lateral y la alfombrilla muestran el catálogo de 12 fichas. La barra de progreso cuenta fichas visitadas (`visitedIds.size / 12`). |
+| `'troubleshoot'` | `.troubleshoot-mode` | Modo independiente **AVERÍAS** en `#troubleshoot-layer`. 7 casos con banco POST (pitidos Web Audio + LEDs `CPU/DRAM/VGA/BOOT`), inspección por zonas y diagnóstico/reparación persistido en `hwsim_troubleshoot_v1`. |
+| `'psucalc'` | `.psucalc-mode` | Modo independiente **CALC. PSU/SAI** en `#psucalc-layer`. Configurador de componentes, desglose `+12 V` vs `+5 V/+3,3 V`, certificación 80 Plus, coste anual y dimensionado de SAI (`W → VA` y autonomía). |
 
 ---
 
@@ -124,7 +129,7 @@ renderAll()
 
 ### 4.3 `js/audio.js`
 - **`PCSim.Audio`**: sintetizador sin archivos externos basado en `AudioContext` (inicialización diferida tras el primer gesto del usuario).
-- Métodos: `setEnabled(val)`, `isEnabled()`, `rotate()`, `snap()`, `screw()`, `error()`, `phaseComplete()`, `postBeep()`.
+- Métodos: `setEnabled(val)`, `isEnabled()`, `rotate()`, `snap()`, `screw()`, `error()`, `phaseComplete()`, `postBeep()`, `beepCode(pattern)` (`'none' | 'ok' | 'ram_3long' | 'vga_1long_2short' | 'cpu_continuous' | 'overheat_siren'`).
 
 ### 4.4 `js/phases.js`
 - **`PCSim.CABLE_ICONS`**: miniaturas SVG vectoriales detalladas (con pines dorados, muescas en L, clips, rieles PWM y mazos de cables) para cables internos y pasos UEFI en la alfombrilla (también reutilizado por `explore.js`).
@@ -158,9 +163,9 @@ renderAll()
 - Se muestra en `#learn-part-card` solo en Modo Aprender (nunca en Modo Examen ni dentro de la vista UEFI).
 
 ### 4.7 `js/viewer3d.js`
-- **`PCSim.Viewer3D`**: motor CSS 3D (`transform-style: preserve-3d`) alojado en `#viewer3d-modal`.
-- Primitivas internas: `createBox()` (prisma de 6 caras con sombreado direccional), `createPlane()`, `createCylinderZ()` (aproximación decagonal) y `createGpuFan()` (rotor animado de 9 aspas SVG).
-- **9 modelos disponibles en `MODELS`:** `mobo`, `cpu`, `ram`, `cooler`, `gpu`, `m2`, `ssd`, `psu` (fuente modular ATX 3.1 con ventilador 3D, toma IEC C14 y panel de puertos modulares) y `connectors` (comparativa 3D de `ATX 24p`, `EPS 4+4`, `PCIe 6+2` y `12V-2x6`).
+- **`PCSim.Viewer3D`**: motor CSS 3D esculpido (`transform-style: preserve-3d`) alojado en `#viewer3d-modal` (con iluminación focal de estudio y sombra de base en `.viewer3d-arena`, sin aristas tipo caja de alambre).
+- Primitivas internas: `createBox()` (prisma de 6 caras con sombreado direccional suave), `createPlane()`, `createCylinderZ()` (12 segmentos), `createTube()` (tubos cilíndricos orientables en cualquier eje para heatpipes de cobre, cables trenzados y palanca LGA), `createFinStack()` (pilas reales de aletas metálicas separadas por aire) y `createFan3D()` (cavidad profunda multi-aro con rotor animado de 9 aspas e IDs SVG únicos + rejilla circular opcional en PSU).
+- **9 modelos detallados en `MODELS`:** `mobo` (VRM multi-aleta + palanca LGA + clips DDR5 + M.2 shield + condensadores dorados), `cpu` (IHS cruciforme biselado + muescas laterales + SMD), `ram` (disipador alado + barra RGB difusora), `cooler` (11 aletas físicas + 4 heatpipes cilíndricos de cobre con 8 tapas + cable PWM cilíndrico), `gpu` (aletas físicas + 4 heatpipes cobre + shroud biselado + barra LED + 2 ventiladores profundos), `m2` (pistas PCB cobre + dedos dorados M-Key + collarín), `ssd` (carcasa aluminio cepillado biselada + Torx + roscas M3 latón + SATA en L), `psu` (toma IEC C14 3D con 3 pines latón + interruptor rojo 0/I + bloques modulares 3D + rejilla elevada) y `connectors` (24 pines reales en ATX, división física `4+4` vs `6+2`, `4 SENSE` en `12V-2x6` y mazos cilíndricos de cables traseros).
 - API: `hasModel(modelId)`, `open(modelId, extraMeta)` y `close()`. Gestiona arrastre orbital mediante Pointer Events, zoom con rueda/botones, presets (`Isométrica`, `Frontal`, `Trasera / Inferior`, `Cantos / Conectores`), auto-giro con `requestAnimationFrame` y nota contextual dinámica según el ángulo actual (`front`, `back`, `edge`).
 
 ### 4.8 `js/uefi.js`
@@ -176,19 +181,39 @@ renderAll()
 - Reconoce los dos discos montados (`/dev/nvme0n1` 1000 GB y `/dev/sda` 500 GB) con barras gráficas de ocupación y nomenclatura real Linux (`/dev/nvme0n1p1..n` y `/dev/sda1..n`), más opciones avanzadas **`LVM`** (`vg_solinux`), cifrado **`LUKS`** (`crypt_home`) y **`RAID 1`** software (`/dev/md0`, opcional extra).
 - Niveles progresivos (`PCSim.LEVELS[levelId].os`):
   - **FP Básica**: guías paso a paso visibles, particionado guiado en NVMe, DHCP, escritorio completo + actualizaciones, clave ≥ 4 y terminal guiada (`lsblk`, `ip a`).
-  - **SMR**: particionado manual GPT obligatorio (`/boot/efi` FAT32 ≥ 300 MB, `/` ext4 ≥ 30 GB, `swap` ≥ 2 GB), DHCP o IPv4 estática válida, clave ≥ 6 y terminal (`lsblk`, `ip a`, `free -h`).
-  - **ASIR**: sin guías FPB, **IPv4 estática obligatoria** con validación de subred CIDR/puerta de enlace/DNS (en Examen, subred asignada aleatoriamente desde `ASIR_EXAM_SUBNETS`), `OpenSSH Server` + utilidades de red/KVM, particionado GPT avanzado con `/home` separada y **`LVM` o cifrado `LUKS` obligatorio**, clave robusta ≥ 8 sin auto-login y terminal (`lsblk`, `ip a`, `systemctl status ssh`, `lscpu`).
+  - **SMR**: particionado manual GPT obligatorio (`/boot/efi` FAT32 ≥ 300 MB, `/` ext4 ≥ 30 GB, `swap` ≥ 2 GB), DHCP o IPv4 estática válida, clave ≥ 6 y terminal (`lsblk`, `ip a`, `free -h`, **`sudo adduser <nombre>`** para crear una segunda cuenta de usuario local + `id`/`groups`).
+  - **ASIR**: sin guías FPB, **IPv4 estática obligatoria** con validación de subred CIDR/puerta de enlace/DNS (en Examen, subred asignada aleatoriamente desde `ASIR_EXAM_SUBNETS`), `OpenSSH Server` + utilidades de red/KVM, particionado GPT avanzado con `/home` separada y **`LVM` o cifrado `LUKS` obligatorio**, clave robusta ≥ 8 sin auto-login y **laboratorio de administración en terminal** (`lsblk`, `ip a`, `systemctl status ssh`, `sudo adduser`, `sudo ufw enable`, `sudo ufw allow 22/tcp`, `ss -tulpn`, `chmod` + comandos reales `ufw status`, `ls -l`, `cat /etc/fstab`, `ip r`, `ping`, `htop`).
 - API: `ASIR_EXAM_SUBNETS`, `createInitialState(levelId, examOverrides)`, `evaluateCriteria(os, levelId)`, `applyAutoComplete(os, levelId)`, `buildSummaryText(os, levelId)` y `render(state, callbacks)`.
 
 ### 4.10 `js/compatibility.js`
 - **`PCSim.Compatibility`**: actividad didáctica offline en `#compat-modal` (accesible desde la pantalla de bienvenida y el HUD en Modo Aprender/Explorar, oculta en Examen) con **6 casos prácticos de presupuestos** (`CASES`): socket CPU/placa (`AM5` vs `LGA 1700`), `DDR4` vs `DDR5`, potencia/conectores PSU, factor de forma (`ATX` vs `Mini-ITX`), protocolo/longitud `M.2 NVMe` y refrigeración/TDP.
-- En cada caso el alumnado detecta primero la pieza incompatible y selecciona después el recambio válido, con marcador y explicación técnica.
-- API: `CASES`, `open()` y `close()`.
+- En cada caso el alumnado detecta primero la pieza incompatible y selecciona después el recambio válido, con marcador, explicación técnica y persistencia de casos resueltos en `hwsim_compat_v1`.
+- API: `CASES`, `getSolvedCount()`, `open()` y `close()`.
 
 ### 4.11 `js/explore.js`
 - **`PCSim.Explore`**: implementa el Modo Explorar en `#explore-layer`.
 - **`ITEMS`**: 12 fichas (`exp_mobo`, `exp_cpu`, `exp_ram`, `exp_m2`, `exp_cooler`, `exp_psu`, `exp_gpu`, `exp_ssd_sata`, `exp_case`, `exp_rear`, `exp_cables`, `exp_uefi`).
 - Cada ficha incluye `hotspots[]` (`num`, `x%`, `y%`, `title`, `desc`), `specs[][]`, `tips[]`, `quiz` (`q`, `options[]`, `correct`, `explain`) y opcionalmente `viewer3d`, `examples[]`, `isFullScene`, `isUefiDiagram` o `labelGuide` (guía visual de etiqueta DDR5).
+
+### 4.11b `js/scorm.js` e `imsmanifest.xml`
+- **`PCSim.SCORM`**: wrapper SCORM 1.2 compatible con Moodle (para todos los niveles: FPB, SMR y ASIR) y 100 % inocuo en `file://` o GitHub Pages.
+- Registra el **tiempo real de uso/estudio activo** (cuando `document.visibilityState === 'visible'`) desglosado por modo (`learn`, `exam`, `explore`, `troubleshoot`, `psucalc`) en `hwsim_usage_stats_v1`, lo envía a Moodle vía `cmi.core.session_time` + `cmi.suspend_data` y reporta la calificación del Modo Examen (`cmi.core.score.raw`, `min=0`, `max=10`, `cmi.core.lesson_status = passed/failed`).
+- `imsmanifest.xml` (versión `2.0`) declara explícitamente los **52 recursos de ejecución** (HTML, CSS, 19 scripts JS y los 30 gráficos de `assets/`) para superar validadores estrictos SCORM 1.2 en Moodle al comprimir el contenido en `.zip`.
+
+### 4.11c `js/troubleshoot.js` (Modo Independiente `AVERÍAS`)
+- **`PCSim.Troubleshoot`**: renderiza en `#troubleshoot-layer` **7 casos guiados de taller** (`psu_off`, `ram_unseated`, `cpu_pwr_missing`, `video_on_mobo`, `overheat_fan`, `boot_order_sata`, `asir_net_down`) con banco SVG (monitor, ventilador giratorio, buzzer POST y 4 LEDs EZ-Debug `CPU/DRAM/VGA/BOOT`), pestañas de inspección (`Interior torre`, `Panel trasero`, `UEFI / SO`) y diagnóstico interactivo persistido en `hwsim_troubleshoot_v1`.
+
+### 4.11d `js/psu-calc.js` (Modo Independiente `CALC. PSU/SAI`)
+- **`PCSim.PsuCalc`**: renderiza en `#psucalc-layer` el configurador de potencia con 3 presets (`Oficina FPB`, `Gaming SMR`, `Servidor ASIR`), cálculo por raíles (`+12 V` e intensidad en amperios frente a `+5 V / +3,3 V`), recomendación ATX 3.1, eficiencia **80 Plus** (consumo AC en enchufe, calor disipado y coste €/año) y cálculo de **SAI/UPS** (`VA = W / cos φ`, autonomía en minutos y recomendación PFC Activo / onda senoidal pura).
+
+### 4.11e `js/benchmarks.js` (Solo Modo Aprender)
+- **`PCSim.Benchmarks`**: modal `#bench-modal` accesible únicamente desde `#btn-benchmarks` en **Modo Aprender** (oculto en Examen). Ofrece 3 pestañas visuales SVG: **RAM Dual Channel vs Single Channel** (reflejando `state.installedRamSlots`), **Almacenamiento NVMe vs SATA vs HDD** y **Curva Térmica Aire vs Líquida AIO 240 mm** con conmutador de flujo de aire obstruido frente al límite de 95 °C (*Thermal Throttling*).
+
+### 4.11f `js/study-hub.js` (Solo Modo Aprender)
+- **`PCSim.StudyHub`**: modal `#study-modal` accesible únicamente desde `#btn-study-hub` en **Modo Aprender** (oculto en Examen), con 3 pestañas:
+  1. **Glosario Técnico Buscable** (32 términos filtrables por texto y categoría con acceso directo al Visor 3D).
+  2. **Banco de Test Teórico de 50 preguntas** (`16 FPB + 18 SMR + 16 ASIR`) con modos rápido (10 aleatorias), por nivel o banco completo (50), explicaciones técnicas y progreso en `hwsim_study_quiz_v1`.
+  3. **Panel de Progreso Global y Tiempo de Estudio**: muestra tiempo total/sesión/desglose por modo (`PCSim.SCORM.getUsageStats()`) y barras unificadas de Aprender, Explorar, Compatibilidad, Averías y Test teórico.
 
 ### 4.12 `js/pdf-report.js` y `verificador.html`
 - **`PCSim.PdfReport`**: generador PDF 1.4 puro, exportador CSV (UTF-8 BOM `;`), resumen copiable para Séneca/Moodle y verificador de integridad sin librerías externas.
@@ -227,8 +252,8 @@ renderAll()
     - `ArrowLeft`, `ArrowRight`, `R`, `Enter`: controlan tanto el modal de acoplamiento de cables (`state.pendingCableAlign`) como la ruleta de rotación (`state.pendingAlign`).
 
 ### 4.15 `index.html` y `css/styles.css`
-- **IDs DOM críticos acoplados a JS:** `#difficulty-modal`, `#resume-session-banner`, `#app-shell`, `#btn-board-mode`, `#accordion-container`, `#stage-viewport`, `#stage-canvas`, `#stage-bg-img`, `#installed-layer`, `#svg-layer`, `#hotspot-layer`, `#uefi-layer`, `#os-layer`, `#explore-layer`, `#learn-part-card`, `#align-widget`, `#feedback-toast`, `#mat-tray`, `#btn-compat-challenge`, `#compat-modal`, `#btn-airflow`, `#btn-connectors-guide`, `#connectors-guide-modal`, `#btn-print-connectors`, `#cable-align-modal`, `#fpanel-modal`, `#exam-start-modal`, `#post-modal`, `#btn-copy-summary`, `#btn-download-csv`, `#viewer3d-modal`, `#help-modal`.
-- **Arquitectura CSS (`css/styles.css`):** define variables de color en `:root`, mantiene el lienzo en `aspect-ratio: 16 / 9`, aplica overrides temáticos mediante `.app-shell.exam-mode`, `.app-shell.explore-mode` y `body.board-mode` (Modo Pizarra), incluye estilos `@media print` para la ficha imprimible de conectores, media queries responsive y estilos dedicados para UEFI, SO-Linux (GRUB + Terminal), tabla de criterios `.ce-table`, Explorar y el Visor 3D.
+- **IDs DOM críticos acoplados a JS:** `#difficulty-modal`, `#resume-session-banner`, `#app-shell`, `#btn-board-mode`, `#btn-colorblind-mode`, `#btn-mode-troubleshoot`, `#btn-mode-psucalc`, `#accordion-container`, `#stage-viewport`, `#stage-canvas`, `#stage-bg-img`, `#installed-layer`, `#svg-layer`, `#hotspot-layer`, `#uefi-layer`, `#os-layer`, `#explore-layer`, `#troubleshoot-layer`, `#psucalc-layer`, `#learn-part-card`, `#align-widget`, `#feedback-toast`, `#mat-tray`, `#btn-compat-challenge`, `#compat-modal`, `#btn-benchmarks`, `#bench-modal`, `#btn-study-hub`, `#study-modal`, `#btn-airflow`, `#btn-connectors-guide`, `#connectors-guide-modal`, `#btn-print-connectors`, `#cable-align-modal`, `#fpanel-modal`, `#exam-start-modal`, `#post-modal`, `#btn-copy-summary`, `#btn-download-csv`, `#viewer3d-modal`, `#help-modal`.
+- **Arquitectura CSS (`css/styles.css`):** define variables de color en `:root`, mantiene el lienzo en `aspect-ratio: 16 / 9`, aplica overrides temáticos mediante `.app-shell.exam-mode`, `.app-shell.explore-mode`, `.app-shell.troubleshoot-mode`, `.app-shell.psucalc-mode`, `body.board-mode` (Modo Pizarra) y `body.colorblind-mode` (accesibilidad daltonismo con tramas y símbolos + `:focus-visible`), incluye estilos `@media print` para la ficha imprimible de conectores y media queries responsive (hasta 1460 px / 1380 px / 1080 px).
 
 ---
 
@@ -270,8 +295,9 @@ Un `step.id` enlaza **4 archivos** (5 si es un cable con vista de cabezal y cone
 
 Al ser un proyecto sin compilación, tras modificar código se recomienda:
 1. Comprobar sintaxis JavaScript de todos los archivos `js/*.js` (por ejemplo con `node --check` si Node.js está disponible).
-2. Abrir `index.html` en el navegador (tanto por `file://` como por servidor local si se desea) y verificar sin errores en la consola:
-   - Flujo completo de las 8 fases en **Aprender** (incluyendo ruleta, `F_PANEL`, salto de fase y Visor 3D).
-   - Flujo en **Examen**: modal inicial, registro de al menos un error y una pista, tabla de CE en el modal POST y descarga/apertura del **PDF**.
-   - **Modo Explorar**: navegación de fichas, hotspots, rotación/zoom, mini-test y botón 3D.
+2. Abrir `index.html` y `verificador.html` en el navegador (tanto por `file://` como por servidor local) y verificar sin errores en la consola:
+   - Flujo completo de las **9 fases** en **Aprender** (incluyendo ruleta, orientación de cables, `F_PANEL`, salto de fase, terminal SMR/ASIR, `📊 Benchmarks`, `📚 Estudio y Test` y apertura del Visor 3D desde ficha y desde el glosario).
+   - Flujo en **Examen**: modal inicial, aleatoriedad, ausencia de `Benchmarks`/`Estudio`, tabla de 8 CE en el modal POST, descarga de **PDF/CSV** y validación en `verificador.html`.
+   - Modos independientes **EXPLORAR** (12 fichas), **AVERÍAS** (7 casos + pitidos POST + LEDs) y **CALC. PSU/SAI** (80 Plus + SAI).
+   - **SCORM 1.2** (con API simulada o en Moodle) y modos **Pizarra** / **Daltonismo** sin recortes en pantallas ~1060 px.
 3. Actualizar **`documentación.md`** (y comentarios en el código modificado) y revisar **`README.md`**.

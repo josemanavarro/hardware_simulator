@@ -304,7 +304,12 @@
       // 7. Arranque GRUB y verificación en terminal post-instalación
       grubBooted: false,
       verifiedCmds: [],
-      terminalHistory: []
+      terminalHistory: [],
+      extraUsers: [],
+      ufwEnabled: false,
+      ufwRules: [],
+      chmodDone: false,
+      sharedDirPerm: 'drwxrwxrwx'
     };
   }
 
@@ -416,6 +421,15 @@
     os.installProgress = 100;
     os.grubBooted = true;
     os.verifiedCmds = (cfg.verifyCommands || ['lsblk', 'ip a']).slice();
+    if (levelId === 'smr' || levelId === 'asir') {
+      os.extraUsers = ['soporte'];
+    }
+    if (levelId === 'asir') {
+      os.ufwEnabled = true;
+      os.ufwRules = ['22/tcp'];
+      os.chmodDone = true;
+      os.sharedDirPerm = 'drwxr-x---';
+    }
   }
 
   /** Genera un resumen compacto de la instalación SO-Linux para el modal final y el PDF. */
@@ -460,12 +474,17 @@
         matchedKey: null,
         output: [
           'Comandos disponibles en SO-Linux 24.04 LTS:',
-          '  lsblk                  - Listar discos físicos, particiones, LVM, LUKS y RAID',
-          '  ip a                   - Mostrar interfaces de red e IP asignada en enp3s0',
-          '  free -h                - Ver memoria RAM DDR5 y área de intercambio (swap)',
-          '  systemctl status ssh   - Comprobar estado del servicio OpenSSH Server',
-          '  lscpu                  - Consultar arquitectura CPU y virtualización VT-x/AMD-V',
-          '  df -h / uname -a / hostnamectl / clear'
+          '  lsblk                      - Listar discos físicos, particiones, LVM, LUKS y RAID',
+          '  ip a / ip r / ping <ip>    - Ver red enp3s0, rutas y conectividad ICMP',
+          '  free -h / lscpu / htop     - Consultar RAM DDR5, CPU y procesos',
+          '  systemctl status ssh       - Comprobar servicio OpenSSH Server',
+          '  ss -tulpn                  - Listar puertos TCP/UDP a la escucha',
+          '  sudo adduser <usuario>     - Crear una segunda cuenta de usuario local',
+          '  id [usuario] / groups      - Comprobar UID y grupos de un usuario',
+          '  sudo ufw enable|status     - Activar y consultar el cortafuegos UFW',
+          '  sudo ufw allow 22/tcp      - Permitir tráfico SSH en el cortafuegos',
+          '  chmod 750 /srv/compartido  - Restringir permisos de carpeta compartida',
+          '  ls -l / cat /etc/fstab / df -h / uname -a / hostnamectl / clear'
         ].join('\n')
       };
     }
@@ -590,6 +609,189 @@
     }
     if (norm === 'df -h') {
       return { matchedKey: null, output: 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/nvme0n1p2  120G  6.8G  107G   6% /\n/dev/nvme0n1p1  512M  6.2M  506M   2% /boot/efi' };
+    }
+
+    // Creación de segunda cuenta de usuario (SMR y ASIR)
+    const addUserMatch = /^(?:sudo\s+)?(?:adduser|useradd)\s+([a-z][a-z0-9_-]{1,20})$/.exec(norm);
+    if (addUserMatch) {
+      const newUser = addUserMatch[1];
+      const mainUser = (os.username || 'usuario').toLowerCase();
+      if (newUser === mainUser || newUser === 'root') {
+        return { matchedKey: null, output: `adduser: el usuario '${newUser}' ya existe en el sistema. Elige otro nombre (ej. soporte o alumno2).` };
+      }
+      if (!Array.isArray(os.extraUsers)) os.extraUsers = [];
+      if (!os.extraUsers.includes(newUser)) os.extraUsers.push(newUser);
+      const uid = 1000 + os.extraUsers.length;
+      return {
+        matchedKey: 'sudo adduser',
+        output: [
+          `Añadiendo el usuario '${newUser}' (UID ${uid})...`,
+          `Añadiendo el nuevo grupo '${newUser}' (GID ${uid})...`,
+          `Creando el directorio personal '/home/${newUser}'...`,
+          `Cuenta '${newUser}' creada correctamente. Comprueba con: id ${newUser}`
+        ].join('\n')
+      };
+    }
+    if (norm === 'adduser' || norm === 'sudo adduser' || norm === 'useradd' || norm === 'sudo useradd') {
+      return { matchedKey: null, output: 'Uso: sudo adduser <nombre_usuario>  (ejemplo: sudo adduser soporte)' };
+    }
+
+    // Consultar identidad y grupos de cuentas
+    if (norm === 'id' || norm.startsWith('id ')) {
+      const target = norm === 'id' ? (os.username || 'usuario') : norm.split(' ')[1];
+      const mainUser = (os.username || 'usuario').toLowerCase();
+      if (target === mainUser) {
+        return { matchedKey: null, output: `uid=1000(${mainUser}) gid=1000(${mainUser}) groups=1000(${mainUser}),27(sudo),100(users)` };
+      }
+      const idx = (os.extraUsers || []).indexOf(target);
+      if (idx >= 0) {
+        const uid = 1001 + idx;
+        return { matchedKey: null, output: `uid=${uid}(${target}) gid=${uid}(${target}) groups=${uid}(${target}),100(users)` };
+      }
+      return { matchedKey: null, output: `id: '${target}': no existe ese usuario` };
+    }
+    if (norm === 'groups' || norm.startsWith('groups ')) {
+      const target = norm === 'groups' ? (os.username || 'usuario') : norm.split(' ')[1];
+      const mainUser = (os.username || 'usuario').toLowerCase();
+      if (target === mainUser) return { matchedKey: null, output: `${mainUser} : ${mainUser} sudo users` };
+      if ((os.extraUsers || []).includes(target)) return { matchedKey: null, output: `${target} : ${target} users` };
+      return { matchedKey: null, output: `groups: '${target}': no existe ese usuario` };
+    }
+
+    // Cortafuegos UFW (ASIR)
+    if (norm === 'sudo ufw enable' || norm === 'ufw enable') {
+      os.ufwEnabled = true;
+      return {
+        matchedKey: 'sudo ufw enable',
+        output: 'El cortafuegos está activo y habilitado en el arranque del sistema (default: deny incoming, allow outgoing).'
+      };
+    }
+    if (/^(?:sudo\s+)?ufw\s+allow\s+(?:22\/tcp|22|ssh|openssh)$/.test(norm)) {
+      if (!Array.isArray(os.ufwRules)) os.ufwRules = [];
+      if (!os.ufwRules.includes('22/tcp')) os.ufwRules.push('22/tcp');
+      return {
+        matchedKey: 'sudo ufw allow 22/tcp',
+        output: 'Regla añadida: 22/tcp (OpenSSH) ALLOW IN Anywhere\nRegla añadida (v6): 22/tcp (v6) ALLOW IN Anywhere (v6)'
+      };
+    }
+    if (norm === 'sudo ufw status' || norm === 'ufw status' || norm === 'sudo ufw status verbose') {
+      if (!os.ufwEnabled) {
+        return { matchedKey: null, output: 'Estado: inactivo (actívalo con: sudo ufw enable)' };
+      }
+      const rulesTxt = (os.ufwRules || []).length > 0
+        ? (os.ufwRules || []).map((r) => `${r.padEnd(26, ' ')} ALLOW       Anywhere`).join('\n')
+        : '(Sin reglas entrantes permitidas aún — ejecuta: sudo ufw allow 22/tcp)';
+      return {
+        matchedKey: null,
+        output: `Estado: activo\n\nHasta                      Acción      Desde\n-----                      ------      -----\n${rulesTxt}`
+      };
+    }
+
+    // Puertos abiertos y sockets (ASIR)
+    if (/^(?:sudo\s+)?(?:ss\s+-[a-z]*[tl][a-z]*|netstat\s+-[a-z]*[tl][a-z]*)$/.test(norm)) {
+      const sshLine = os.pkgSsh
+        ? 'tcp   LISTEN 0      128         0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=814,fd=3))'
+        : '(sshd no está escuchando porque OpenSSH no se instaló)';
+      return {
+        matchedKey: 'ss -tulpn',
+        output: [
+          'Netid State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process',
+          'udp   UNCONN 0      0      127.0.0.53%lo:53   0.0.0.0:*    users:(("systemd-resolve",pid=512,fd=14))',
+          sshLine
+        ].join('\n')
+      };
+    }
+
+    // Permisos con chmod (ASIR)
+    const chmodMatch = /^(?:sudo\s+)?chmod\s+([0-7]{3,4}|[ugoa]*[+-=][rwx]+)(?:\s+(\S+))?$/.exec(norm);
+    if (chmodMatch) {
+      const modeArg = chmodMatch[1];
+      const targetPath = chmodMatch[2] || '/srv/compartido';
+      const permMap = {
+        '700': 'drwx------',
+        '750': 'drwxr-x---',
+        '755': 'drwxr-xr-x',
+        '640': '-rw-r-----',
+        '600': '-rw-------'
+      };
+      os.sharedDirPerm = permMap[modeArg] || 'drwxr-x---';
+      os.chmodDone = true;
+      return {
+        matchedKey: 'chmod',
+        output: `Permisos de '${targetPath}' actualizados a ${modeArg} (${os.sharedDirPerm}). Comprueba con: ls -l`
+      };
+    }
+    if (norm === 'chmod' || norm === 'sudo chmod') {
+      return { matchedKey: null, output: 'Uso: chmod 750 /srv/compartido  (o chmod 700 /srv/compartido)' };
+    }
+
+    // Comandos adicionales realistas: ls -l, ip r, ping, cat /etc/fstab, htop
+    if (norm === 'ls -l' || norm === 'ls -la' || norm === 'ls') {
+      const mainUser = os.username || 'usuario';
+      const extraLines = (os.extraUsers || []).map((u) => `drwxr-x--- 2 ${u.padEnd(8, ' ')} ${u.padEnd(8, ' ')} 4096 /home/${u}`);
+      return {
+        matchedKey: null,
+        output: [
+          `${os.sharedDirPerm || 'drwxrwxrwx'} 2 ${mainUser.padEnd(8, ' ')} sudo     4096 /srv/compartido`,
+          `drwxr-x--- 4 ${mainUser.padEnd(8, ' ')} ${mainUser.padEnd(8, ' ')} 4096 /home/${mainUser}`,
+          ...extraLines
+        ].join('\n')
+      };
+    }
+    if (norm === 'ip r' || norm === 'ip route') {
+      return {
+        matchedKey: null,
+        output: `default via ${gwShow} dev enp3s0 proto ${os.netMode === 'static' ? 'static' : 'dhcp'}\n${ipShow.split('/')[0].replace(/\.\d+$/, '.0')}/${os.netMode === 'static' ? os.cidr : '24'} dev enp3s0 proto kernel scope link src ${ipShow.split('/')[0]}`
+      };
+    }
+    if (norm.startsWith('ping ')) {
+      const target = norm.split(' ')[1] || gwShow;
+      return {
+        matchedKey: null,
+        output: [
+          `PING ${target} (${target}) 56(84) bytes of data.`,
+          `64 bytes from ${target}: icmp_seq=1 ttl=64 time=0.42 ms`,
+          `64 bytes from ${target}: icmp_seq=2 ttl=64 time=0.39 ms`,
+          `64 bytes from ${target}: icmp_seq=3 ttl=64 time=0.41 ms`,
+          `--- ${target} ping statistics --- 3 packets transmitted, 3 received, 0% packet loss`
+        ].join('\n')
+      };
+    }
+    if (norm === 'cat /etc/fstab') {
+      const rootDev = os.useLvm ? '/dev/mapper/vg_solinux-lv_root' : '/dev/nvme0n1p2';
+      const homeLine = os.useLuks
+        ? '/dev/mapper/crypt_home          /home      ext4   defaults        0 2'
+        : os.useLvm
+        ? '/dev/mapper/vg_solinux-lv_home  /home      ext4   defaults        0 2'
+        : (os.partitions || []).some((p) => p.mount === '/home')
+        ? '/dev/sda1                       /home      ext4   defaults        0 2'
+        : '';
+      const raidLine = os.useRaid1 ? '/dev/md0                        /srv/raid1 ext4   defaults        0 2' : '';
+      return {
+        matchedKey: null,
+        output: [
+          '# /etc/fstab: static file system information (SO-Linux 24.04 LTS)',
+          '/dev/nvme0n1p1                  /boot/efi  vfat   umask=0077      0 1',
+          `${rootDev.padEnd(32, ' ')}/          ext4   errors=remount-ro 0 1`,
+          homeLine,
+          raidLine,
+          'UUID=swap-solinux-01            none       swap   sw              0 0'
+        ].filter(Boolean).join('\n')
+      };
+    }
+    if (norm === 'htop' || norm === 'top') {
+      return {
+        matchedKey: null,
+        output: [
+          `CPU [||                     4.2%]   Tasks: 94, 1 running`,
+          `Mem [|||              1.4G/31.2G]   Load average: 0.14 0.11 0.08`,
+          `Swp [                   0K/4.0G]    Uptime: 00:02:18`,
+          `  PID USER       CPU%  MEM%  COMMAND`,
+          `    1 root        0.0   0.1  /sbin/init splash`,
+          `  814 root        0.1   0.2  sshd: /usr/sbin/sshd -D`,
+          ` 1102 ${(os.username || 'usuario').padEnd(10, ' ')}  0.2   0.4  -bash`
+        ].join('\n')
+      };
     }
 
     return {
@@ -1061,10 +1263,27 @@
         `)
         .join('');
 
+      const cmdLabels = {
+        'lsblk': 'lsblk',
+        'ip a': 'ip a',
+        'free -h': 'free -h',
+        'systemctl status ssh': 'systemctl status ssh',
+        'sudo adduser': 'sudo adduser <nombre>',
+        'sudo ufw enable': 'sudo ufw enable',
+        'sudo ufw allow 22/tcp': 'sudo ufw allow 22/tcp',
+        'ss -tulpn': 'ss -tulpn',
+        'chmod': 'chmod 750 /srv/compartido'
+      };
+      const labSubtitle = state.levelId === 'asir'
+        ? 'Laboratorio ASIR: comprueba discos/red/SSH, crea una 2ª cuenta, activa UFW permitiendo SSH (22/tcp), inspecciona puertos (ss -tulpn) y ajusta permisos con chmod.'
+        : state.levelId === 'smr'
+        ? 'Laboratorio SMR: verifica discos, red y RAM, y crea una segunda cuenta de usuario local con sudo adduser <nombre>.'
+        : 'El sistema ha arrancado correctamente desde GRUB UEFI. Ejecuta los comandos de comprobación básicos antes de finalizar.';
+
       return `
         <div class="os-step-head">
-          <h2>7. Verificación Post-Instalación en Terminal (SO-Linux)</h2>
-          <p>El sistema ha arrancado correctamente desde GRUB UEFI. Ejecuta los comandos de comprobación para verificar discos, red y servicios antes de finalizar.</p>
+          <h2>7. Verificación y Administración en Terminal (SO-Linux)</h2>
+          <p>${labSubtitle}</p>
         </div>
 
         <div class="os-term-layout">
@@ -1086,11 +1305,11 @@
           </div>
 
           <div class="os-term-checklist">
-            <strong>Comandos a verificar (${doneCmds.filter((c) => reqCmds.includes(c)).length}/${reqCmds.length})</strong>
+            <strong>Tareas de terminal (${doneCmds.filter((c) => reqCmds.includes(c)).length}/${reqCmds.length})</strong>
             <ul>
               ${reqCmds.map((cmd) => {
                 const ok = doneCmds.includes(cmd);
-                return `<li class="${ok ? 'ok' : ''}"><span>${ok ? '✓' : '○'}</span><code>${cmd}</code></li>`;
+                return `<li class="${ok ? 'ok' : ''}"><span>${ok ? '✓' : '○'}</span><code>${escapeHtml(cmdLabels[cmd] || cmd)}</code></li>`;
               }).join('')}
             </ul>
             ${showGuide ? `

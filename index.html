@@ -1,21 +1,22 @@
 <!DOCTYPE html>
 <!--
   ============================================================================
-  index.html — Estructura principal de Hardware Simulator
+  index.html — Estructura principal de Hardware Simulator v2.0
   ============================================================================
-  Aplicación web 100 % estática y offline (sin servidor ni bundler).
+  Aplicación web 100 % estática y offline (sin servidor ni bundler), compatible
+  con `file://`, GitHub Pages y Paquete SCORM 1.2 en Moodle (`imsmanifest.xml`).
   Organización del documento:
    1. #difficulty-modal : Pantalla de bienvenida y selector de nivel (FPB/SMR/ASIR).
-   2. #app-shell        : Interfaz principal (barra superior + sidebar acordeón +
-                          escenario 16:9 con 4 capas + alfombrilla antiestática).
-   3. Modales           : #cable-align-modal (inspección y orientación de cables),
-                          #connectors-guide-modal (guía de conectores, voltajes y
-                          señales de información en Modo Aprender), #compat-modal
-                          (reto de compatibilidad hardware), #fpanel-modal (zoom
-                          JFP1), #exam-start-modal (datos alumno), #post-modal
-                          (resumen BIOS y descarga PDF/CSV), #viewer3d-modal (visor 360°)
+   2. #app-shell        : Interfaz principal (barra superior con Pizarra y
+                          Daltonismo + sidebar con 5 modos independientes +
+                          escenario 16:9 con capas + alfombrilla antiestática).
+   3. Modales           : #cable-align-modal, #connectors-guide-modal,
+                          #bench-modal (sensores y benchmarks en Aprender),
+                          #study-modal (glosario, 50 preguntas test y progreso),
+                          #compat-modal, #fpanel-modal, #exam-start-modal,
+                          #post-modal (boletín BOJA + PDF/CSV), #viewer3d-modal
                           y #help-modal.
-   4. Scripts           : 14 módulos IIFE que comparten `window.PCSim` (el orden
+   4. Scripts           : 19 módulos IIFE que comparten `window.PCSim` (el orden
                           de las etiquetas <script> al final es obligatorio).
   ============================================================================
 -->
@@ -25,7 +26,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hardware Simulator — Simulador Interactivo de Montaje PC</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-retro-pc.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=9" />
+  <link rel="stylesheet" href="css/styles.css?v=11" />
 </head>
 <body>
   <!-- PANTALLA / MODAL DE SELECCIÓN DE NIVEL AL INICIAR -->
@@ -39,7 +40,7 @@
             <span class="brand-sub">MONTAJE DE EQUIPOS, UEFI &amp; SO-LINUX</span>
           </div>
         </div>
-        <div class="welcome-badge">v1.0 · PC Moderno ATX</div>
+        <div class="welcome-badge">v2.0 · PC Moderno ATX</div>
       </div>
 
       <div class="welcome-body">
@@ -186,6 +187,9 @@
           <button type="button" id="btn-board-mode" class="text-bar-btn board-bar-btn" title="Activar Modo Pizarra Digital / Proyector (mayor contraste y tamaño)" aria-pressed="false">
             📺 Pizarra
           </button>
+          <button type="button" id="btn-colorblind-mode" class="text-bar-btn board-bar-btn" title="Activar modo accesible para daltonismo (tramas y símbolos de alto contraste)" aria-pressed="false">
+            👁 Daltonismo
+          </button>
           <button type="button" id="btn-sound" class="icon-bar-btn" title="Activar / silenciar efectos de sonido" aria-pressed="true">
             🔊
           </button>
@@ -222,6 +226,16 @@
           <span>EXPLORAR</span>
           <span class="mode-tag" id="tag-mode-explore">12 fichas</span>
         </button>
+
+        <button type="button" class="mode-header mode-troubleshoot" data-mode="troubleshoot" id="btn-mode-troubleshoot">
+          <span>AVERÍAS</span>
+          <span class="mode-tag" id="tag-mode-troubleshoot">7 casos</span>
+        </button>
+
+        <button type="button" class="mode-header mode-psucalc" data-mode="psucalc" id="btn-mode-psucalc">
+          <span>CALC. PSU/SAI</span>
+          <span class="mode-tag" id="tag-mode-psucalc">80 Plus</span>
+        </button>
       </aside>
 
       <!-- ÁREA DERECHA: ESCENARIO + ALFOMBRILLA ANTIESTÁTICA -->
@@ -239,6 +253,12 @@
             <div class="stage-actions-top">
               <button type="button" id="btn-compat-challenge" class="hud-btn compat-btn" title="Abrir el Reto de Compatibilidad Hardware (6 casos prácticos)">
                 🧩 Compatibilidad
+              </button>
+              <button type="button" id="btn-benchmarks" class="hud-btn bench-btn" title="Monitor de sensores térmicos y benchmarks comparativos (solo Modo Aprender)">
+                📊 Benchmarks
+              </button>
+              <button type="button" id="btn-study-hub" class="hud-btn study-btn" title="Glosario técnico buscable, banco de 50 preguntas test y progreso global (solo Modo Aprender)">
+                📚 Estudio y Test
               </button>
               <button type="button" id="btn-airflow" class="hud-btn airflow-btn" title="Mostrar u ocultar animación de flujo de aire frío/caliente en la torre" aria-pressed="false">
                 🌬 Flujo aire
@@ -280,6 +300,12 @@
 
             <!-- Capa interactiva Modo EXPLORAR (fichas + hotspots + quiz) -->
             <div id="explore-layer" class="explore-layer hidden"></div>
+
+            <!-- Capa interactiva Modo AVERÍAS (diagnóstico POST + LEDs + taller) -->
+            <div id="troubleshoot-layer" class="troubleshoot-layer hidden"></div>
+
+            <!-- Capa interactiva Modo CALC. PSU/SAI (eficiencia 80 Plus y autonomía SAI) -->
+            <div id="psucalc-layer" class="psucalc-layer hidden"></div>
 
             <!-- TARJETA DIDÁCTICA DE COMPONENTE (MODO APRENDER: explicación ampliada + ejemplos modernos + botón 3D) -->
             <div id="learn-part-card" class="learn-part-card hidden" aria-live="polite">
@@ -482,6 +508,36 @@
         <!-- Cuadrícula de tarjetas visuales de conectores -->
         <div id="cguide-grid" class="cguide-grid"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL MONITOR DE SENSORES Y BENCHMARKS (SOLO MODO APRENDER) -->
+  <div id="bench-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bench-title">
+    <div class="dialog-card bench-card-modal">
+      <div class="dialog-header compat-header">
+        <div>
+          <span class="cable-align-kicker">MODO APRENDER · RENDIMIENTO Y TÉRMICA</span>
+          <h2 id="bench-title">Monitor de Sensores, Temperaturas y Benchmarks</h2>
+          <p class="dialog-sub">Compara el impacto real de Dual Channel, almacenamiento NVMe vs SATA/HDD y refrigeración por Aire vs Líquida AIO.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-modal="bench-modal" title="Cerrar monitor (Esc)">✕</button>
+      </div>
+      <div id="bench-body" class="compat-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL GLOSARIO, TEST 50 PREGUNTAS Y PROGRESO GLOBAL (SOLO MODO APRENDER) -->
+  <div id="study-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="study-title">
+    <div class="dialog-card study-card-modal">
+      <div class="dialog-header cguide-header">
+        <div>
+          <span class="cable-align-kicker">MODO APRENDER · CENTRO DE ESTUDIO Y AUTOEVALUACIÓN</span>
+          <h2 id="study-title">Glosario Técnico, Banco de 50 Preguntas y Progreso</h2>
+          <p class="dialog-sub">Consulta términos clave con acceso al visor 3D, practica con 50 preguntas tipo test (FPB/SMR/ASIR) y revisa tu tiempo real de estudio.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-modal="study-modal" title="Cerrar centro de estudio (Esc)">✕</button>
+      </div>
+      <div id="study-body" class="compat-body"></div>
     </div>
   </div>
 
@@ -735,6 +791,15 @@
           </ul>
         </div>
         <div class="help-section">
+          <h3>Modos independientes y herramientas</h3>
+          <ul>
+            <li><strong>APRENDER:</strong> montaje guiado en 9 fases con pistas, <code>📊 Benchmarks</code>, <code>📚 Estudio y Test</code> (glosario + 50 preguntas + progreso y tiempo de estudio), guía de conectores/voltajes, flujo térmico y Visor 3D 360°.</li>
+            <li><strong>EXAMEN:</strong> evaluación cronometrada por Criterios de Evaluación BOJA (Andalucía), con descarga de PDF/CSV verificable y envío automático de nota y tiempo a <strong>Moodle (SCORM 1.2)</strong>.</li>
+            <li><strong>EXPLORAR / AVERÍAS / CALC. PSU/SAI:</strong> banco libre de 12 fichas, taller de 7 averías con pitidos POST y LEDs EZ-Debug, y calculadora eléctrica de potencia, 80 Plus y SAI/UPS.</li>
+            <li><strong>Accesibilidad:</strong> usa <code>📺 Pizarra</code> para proyector y <code>👁 Daltonismo</code> para añadir tramas y símbolos de alto contraste.</li>
+          </ul>
+        </div>
+        <div class="help-section">
           <h3>Niveles formativos</h3>
           <ul>
             <li><strong>FP Básica:</strong> zonas resaltadas con nombre, aviso verde de orientación correcta y <code>F_PANEL</code> simplificado.</li>
@@ -752,19 +817,24 @@
        2) phases (define PCSim.PHASES y PCSim.CABLE_ICONS)
        3) cable-connectors + learn-details + viewer3d + uefi + os-installer + compatibility + explore + pdf-report + stage (módulos de dominio/vista)
        4) app.js (controlador principal que enlaza todo al dispararse DOMContentLoaded) -->
-  <script src="js/config.js?v=9"></script>
-  <script src="js/curriculum-andalucia.js?v=9"></script>
-  <script src="js/audio.js?v=3"></script>
-  <script src="js/phases.js?v=9"></script>
-  <script src="js/cable-connectors.js?v=6"></script>
-  <script src="js/learn-details.js?v=9"></script>
-  <script src="js/viewer3d.js?v=9"></script>
-  <script src="js/uefi.js?v=8"></script>
-  <script src="js/os-installer.js?v=9"></script>
-  <script src="js/compatibility.js?v=9"></script>
-  <script src="js/explore.js?v=9"></script>
-  <script src="js/pdf-report.js?v=8"></script>
-  <script src="js/stage.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/scorm.js?v=10"></script>
+  <script src="js/config.js?v=10"></script>
+  <script src="js/curriculum-andalucia.js?v=10"></script>
+  <script src="js/audio.js?v=10"></script>
+  <script src="js/phases.js?v=11"></script>
+  <script src="js/cable-connectors.js?v=10"></script>
+  <script src="js/learn-details.js?v=10"></script>
+  <script src="js/viewer3d.js?v=11"></script>
+  <script src="js/uefi.js?v=10"></script>
+  <script src="js/os-installer.js?v=10"></script>
+  <script src="js/compatibility.js?v=10"></script>
+  <script src="js/explore.js?v=10"></script>
+  <script src="js/troubleshoot.js?v=10"></script>
+  <script src="js/psu-calc.js?v=11"></script>
+  <script src="js/benchmarks.js?v=10"></script>
+  <script src="js/study-hub.js?v=10"></script>
+  <script src="js/pdf-report.js?v=10"></script>
+  <script src="js/stage.js?v=10"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 </html>

@@ -299,11 +299,16 @@
       const uefiLayer = document.getElementById('uefi-layer');
       const osLayer = document.getElementById('os-layer');
       const exploreLayer = document.getElementById('explore-layer');
+      const tsLayer = document.getElementById('troubleshoot-layer');
+      const psuLayer = document.getElementById('psucalc-layer');
+
+      const hideLayer = (el) => {
+        if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+      };
 
       if (state.mode === 'explore') {
         bgImg.style.visibility = 'hidden';
-        if (uefiLayer) { uefiLayer.classList.add('hidden'); uefiLayer.innerHTML = ''; }
-        if (osLayer) { osLayer.classList.add('hidden'); osLayer.innerHTML = ''; }
+        hideLayer(uefiLayer); hideLayer(osLayer); hideLayer(tsLayer); hideLayer(psuLayer);
         installedLayer.innerHTML = '';
         svgLayer.innerHTML = '';
         hotspotLayer.innerHTML = '';
@@ -312,10 +317,31 @@
         return;
       }
 
-      if (exploreLayer) {
-        exploreLayer.classList.add('hidden');
-        exploreLayer.innerHTML = '';
+      if (state.mode === 'troubleshoot') {
+        bgImg.style.visibility = 'hidden';
+        hideLayer(uefiLayer); hideLayer(osLayer); hideLayer(exploreLayer); hideLayer(psuLayer);
+        installedLayer.innerHTML = '';
+        svgLayer.innerHTML = '';
+        hotspotLayer.innerHTML = '';
+        viewLabel.textContent = 'Taller de Averías — Diagnóstico POST y Reparación';
+        if (PCSim.Troubleshoot) PCSim.Troubleshoot.render(state, callbacks);
+        return;
       }
+
+      if (state.mode === 'psucalc') {
+        bgImg.style.visibility = 'hidden';
+        hideLayer(uefiLayer); hideLayer(osLayer); hideLayer(exploreLayer); hideLayer(tsLayer);
+        installedLayer.innerHTML = '';
+        svgLayer.innerHTML = '';
+        hotspotLayer.innerHTML = '';
+        viewLabel.textContent = 'Calculadora de Potencia PSU, 80 Plus y SAI (UPS)';
+        if (PCSim.PsuCalc) PCSim.PsuCalc.render(state, callbacks);
+        return;
+      }
+
+      hideLayer(exploreLayer);
+      hideLayer(tsLayer);
+      hideLayer(psuLayer);
 
       if (viewId === 'uefi_setup') {
         bgImg.style.visibility = 'hidden';

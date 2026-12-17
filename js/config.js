@@ -112,7 +112,7 @@
         requireAdminTools: false,
         requireThirdPartyUpdates: true,
         requireLvmOrLuks: false,
-        verifyCommands: ['lsblk', 'ip a', 'free -h'],
+        verifyCommands: ['lsblk', 'ip a', 'free -h', 'sudo adduser'],
         minUserPassLen: 6,
         requireStrongUserPass: false,
         forbidAutoLogin: false
@@ -157,7 +157,7 @@
         requireAdminTools: true,
         requireThirdPartyUpdates: true,
         requireLvmOrLuks: true,
-        verifyCommands: ['lsblk', 'ip a', 'systemctl status ssh', 'lscpu'],
+        verifyCommands: ['lsblk', 'ip a', 'systemctl status ssh', 'sudo adduser', 'sudo ufw enable', 'sudo ufw allow 22/tcp', 'ss -tulpn', 'chmod'],
         minUserPassLen: 8,
         requireStrongUserPass: true,
         forbidAutoLogin: true
