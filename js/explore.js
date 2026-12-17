@@ -211,6 +211,8 @@
     },
     {
       id: 'exp_psu',
+      viewer3d: 'psu',
+      examples: ['Corsair RM850e (ATX 3.1, 80+ Gold)', 'Seasonic Focus GX-750', 'be quiet! Pure Power 12 M'],
       title: 'Fuente de Alimentación (PSU)',
       shortTitle: 'Fuente PSU',
       category: 'Energía',
@@ -370,6 +372,8 @@
     },
     {
       id: 'exp_cables',
+      viewer3d: 'connectors',
+      examples: ['ATX 24-pin (20+4)', 'EPS 12V 4+4 (CPU)', 'PCIe 6+2 y 12V-2x6 (GPU)'],
       title: 'Cableado Interno y F_PANEL',
       shortTitle: 'Cables Internos',
       category: 'Conectividad',

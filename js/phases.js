@@ -154,13 +154,14 @@
     os_software: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="14" y="8" width="16" height="14" rx="3" fill="#0284c7" stroke="#bae6fd" stroke-width="1.3"/><rect x="34" y="8" width="16" height="14" rx="3" fill="#0f766e" stroke="#99f6e4" stroke-width="1.3"/><rect x="14" y="24" width="16" height="12" rx="3" fill="#4f46e5" stroke="#c7d2fe" stroke-width="1.3"/><rect x="34" y="24" width="16" height="12" rx="3" fill="#d97706" stroke="#fde68a" stroke-width="1.3"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">SOFTWARE</text></svg>`,
     os_partitions: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="10" y="12" width="44" height="20" rx="4" fill="#0f172a" stroke="#94a3b8" stroke-width="1.8"/><rect x="13" y="16" width="7" height="12" rx="1.2" fill="#f59e0b"/><rect x="22" y="16" width="15" height="12" rx="1.2" fill="#0ea5e9"/><rect x="39" y="16" width="8" height="12" rx="1.2" fill="#22c55e"/><rect x="49" y="16" width="3" height="12" rx="1" fill="#a855f7"/><text x="32" y="45" font-size="7.1" font-weight="800" fill="#1e293b" text-anchor="middle">PARTICIONES</text></svg>`,
     os_account: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><circle cx="32" cy="16" r="7.5" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.5"/><path d="M18 35 C18 26, 46 26, 46 35" fill="#1e3a5f" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">CUENTA</text></svg>`,
-    os_install: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="12" y="8" width="40" height="28" rx="5" fill="#15803d" stroke="#86efac" stroke-width="2"/><path d="M32 14 V26 M26 21 L32 27 L38 21" stroke="#ffffff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><line x1="23" y1="31" x2="41" y2="31" stroke="#bbf7d0" stroke-width="2.2" stroke-linecap="round"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">INSTALAR</text></svg>`
+    os_install: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="12" y="8" width="40" height="28" rx="5" fill="#15803d" stroke="#86efac" stroke-width="2"/><path d="M32 14 V26 M26 21 L32 27 L38 21" stroke="#ffffff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><line x1="23" y1="31" x2="41" y2="31" stroke="#bbf7d0" stroke-width="2.2" stroke-linecap="round"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">INSTALAR</text></svg>`,
+    os_terminal: `<svg class="cable-svg-icon" viewBox="0 0 64 48"><rect x="10" y="8" width="44" height="28" rx="4.5" fill="#0b111b" stroke="#38bdf8" stroke-width="2"/><path d="M18 18 L24 22 L18 26" fill="none" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><line x1="27" y1="26" x2="38" y2="26" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/><text x="32" y="45" font-size="7.2" font-weight="800" fill="#1e293b" text-anchor="middle">TERMINAL</text></svg>`
   };
 
   PCSim.CABLE_ICONS = CABLE_ICONS;
 
   /**
-   * Catálogo maestro de las 8 fases del simulador.
+   * Catálogo maestro de las 9 fases del simulador.
    * IMPORTANTE: si añades o renombras un `step.id`, actualiza también:
    *  1) `js/stage.js` (renderizado visual del componente/cable instalado),
    *  2) `js/learn-details.js` (ficha didáctica del Modo Aprender),
@@ -695,7 +696,8 @@
         'Red e Internet: configura la tarjeta cableada enp3s0 (DHCP en FPB/SMR; IPv4 estática válida con máscara, puerta de enlace y DNS en ASIR).',
         'Aplicaciones y software: selecciona el perfil de instalación y paquetes (en ASIR incluye OpenSSH Server y herramientas de administración/red).',
         'Particiones de disco: en FPB usa el modo guiado sobre el SSD NVMe; en SMR crea particiones manuales GPT (/boot/efi FAT32, / ext4 y swap); en ASIR añade además /home separada.',
-        'Cuenta de usuario: define nombre, nombre de equipo (hostname), usuario en minúsculas y contraseña válida (robusta en ASIR) y lanza la instalación final.'
+        'Cuenta de usuario: define nombre, nombre de equipo (hostname), usuario en minúsculas y contraseña válida (robusta en ASIR) y lanza la instalación final.',
+        'Arranque GRUB y Terminal: selecciona SO-Linux en el menú GRUB UEFI y ejecuta los comandos de verificación indicados (lsblk, ip a, free -h, systemctl status ssh, lscpu según nivel).'
       ],
       steps: [
         {
@@ -745,6 +747,14 @@
           svgIcon: CABLE_ICONS.os_install,
           osStep: 'summary',
           requires: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account']
+        },
+        {
+          id: 'os_verify',
+          label: 'Arranque GRUB y verificación en terminal',
+          shortLabel: 'GRUB / Shell',
+          svgIcon: CABLE_ICONS.os_terminal,
+          osStep: 'terminal',
+          requires: ['os_install']
         }
       ]
     }

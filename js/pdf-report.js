@@ -17,8 +17,11 @@
  *
  * API pública (`window.PCSim.PdfReport`):
  *  - `computeVerificationCode(report)`: calcula el código anti-manipulación.
- *  - `generateBytes(report)`: devuelve el `Uint8Array` del archivo PDF.
- *  - `download(report)`: genera el Blob y dispara la descarga en el navegador.
+ *  - `buildVerifyToken(report)` / `verifyToken(rawText)`: genera y valida la
+ *    cadena compacta `HWSIM1|...` usada por `verificador.html` y el CSV.
+ *  - `buildClipboardSummary(report)` / `downloadCsv(report)`: exportación rápida
+ *    para Séneca / Moodle.
+ *  - `generateBytes(report)` / `download(report)`: PDF binario A4 offline.
  * ============================================================================
  */
 (function (global) {
@@ -359,9 +362,10 @@
     // 6. PIE DE PÁGINA Y SELLO DE VERIFICACIÓN PARA MOODLE
     const footY = 796;
     line(36, footY, 559, footY, 148, 163, 184, 0.8);
-    text('Documento generado automáticamente por Hardware Simulator para entrega en Moodle.', 36, footY + 14, 8, 'F1', [100, 116, 139]);
-    text(`Código de verificación: ${report.verificationCode}`, 36, footY + 26, 8.5, 'F3', [15, 57, 99]);
-    text('Página 1 de 1', 506, footY + 14, 8, 'F1', [100, 116, 139]);
+    text('Documento generado automáticamente por Hardware Simulator para entrega en Moodle.', 36, footY + 13, 7.8, 'F1', [100, 116, 139]);
+    text(`Código: ${report.verificationCode} · ISO: ${report.completedAtIso || ''}`, 36, footY + 25, 7.6, 'F3', [15, 57, 99]);
+    text('Validación docente: verificador.html', 390, footY + 25, 7.5, 'F1', [100, 116, 139]);
+    text('Página 1 de 1', 506, footY + 13, 7.8, 'F1', [100, 116, 139]);
 
     const streamContent = cmds.join('\n');
 
@@ -406,7 +410,7 @@
   }
 
   /** Genera un nombre de fichero normalizado sin tildes ni caracteres especiales. */
-  function makeFilename(report) {
+  function makeFilename(report, ext = 'pdf') {
     const safeName = (report.studentName || 'Alumno')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -414,12 +418,134 @@
       .replace(/^_+|_+$/g, '');
     const safeLvl = (report.levelId || 'smr').toUpperCase();
     const dateTag = (report.completedAtIso || '').slice(0, 10) || 'fecha';
-    return `Examen_PC_${safeName}_${safeLvl}_${dateTag}.pdf`;
+    return `Examen_PC_${safeName}_${safeLvl}_${dateTag}.${ext}`;
   }
 
-  /** API pública de generación y descarga de informes PDF. */
+  /** Construye una cadena verificable de una línea (`HWSIM1|...`) para `verificador.html` y CSV. */
+  function buildVerifyToken(report) {
+    const cleanField = (v) => String(v || '').replace(/[|\r\n]+/g, ' ').trim();
+    const ceSeed = (report.criteriaResults || [])
+      .map((c) => `${c.code}:${Number(c.score).toFixed(2)}`)
+      .join(',');
+    const code = report.verificationCode || computeVerificationCode(report);
+    return [
+      'HWSIM1',
+      cleanField(report.studentName),
+      cleanField(report.studentGroup),
+      cleanField(report.levelId),
+      cleanField(report.moduleCode),
+      Number(report.score || 0).toFixed(2),
+      String(report.mistakes || 0),
+      String(report.hintsUsed || 0),
+      cleanField(report.durationText),
+      ceSeed,
+      cleanField(report.completedAtIso),
+      cleanField(code)
+    ].join('|');
+  }
+
+  /**
+   * Extrae y verifica una cadena `HWSIM1|...` (puede pasarse sola o dentro del contenido
+   * de un archivo CSV o texto copiado). Recalcula el código determinista para detectar cambios.
+   */
+  function verifyToken(rawText) {
+    const match = /HWSIM1\|[^\r\n";]+/.exec(String(rawText || ''));
+    if (!match) {
+      return { valid: false, error: 'No se encontró ninguna cadena verificable con formato HWSIM1|...' };
+    }
+    const parts = match[0].trim().split('|');
+    if (parts.length !== 12) {
+      return { valid: false, error: `Formato de cadena incompleto (esperados 12 campos, recibidos ${parts.length}).` };
+    }
+    const [
+      , studentName, studentGroup, levelId, moduleCode,
+      scoreStr, mistakesStr, hintsStr, durationText, ceSeed, completedAtIso, providedCode
+    ] = parts;
+
+    const score = Number(scoreStr);
+    const mistakes = Number(mistakesStr);
+    const hintsUsed = Number(hintsStr);
+    const criteriaResults = ceSeed
+      ? ceSeed.split(',').filter(Boolean).map((entry) => {
+          const [code, sc] = entry.split(':');
+          return { code: code || '', score: Number(sc || 0) };
+        })
+      : [];
+
+    const reconstructed = {
+      studentName,
+      studentGroup,
+      levelId,
+      moduleCode,
+      score,
+      mistakes,
+      hintsUsed,
+      durationText,
+      criteriaResults,
+      completedAtIso
+    };
+    const expectedCode = computeVerificationCode(reconstructed);
+    const valid = expectedCode === providedCode;
+    return { valid, expectedCode, providedCode, parsed: reconstructed };
+  }
+
+  /** Genera un resumen de texto limpio listo para pegar en Séneca / Moodle. */
+  function buildClipboardSummary(report) {
+    const ceLine = (report.criteriaResults || [])
+      .map((c) => `${c.code}: ${c.score.toFixed(2).replace('.', ',')}`)
+      .join(' | ');
+    return [
+      `HARDWARE SIMULATOR — MÓD. ${report.moduleCode} (${report.levelName})`,
+      `Alumno/a: ${report.studentName}${report.studentGroup ? ' (' + report.studentGroup + ')' : ''}`,
+      `Nota global: ${report.score.toFixed(2).replace('.', ',')} / 10 (${report.gradeLabel}) · Tiempo: ${report.durationText} · Errores: ${report.mistakes} · Pistas: ${report.hintsUsed || 0}`,
+      `CE: ${ceLine}`,
+      `Verificación: ${buildVerifyToken(report)}`
+    ].join('\n');
+  }
+
+  /** Construye el archivo CSV (UTF-8 con BOM, separador ';') para Excel / LibreOffice / Séneca. */
+  function buildCsvString(report) {
+    const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const rows = [
+      ['Alumno/a', 'Grupo', 'Nivel', 'Modulo', 'Nota_Global', 'Calificacion', 'Duracion', 'Errores', 'Pistas', 'Fecha', 'Codigo_HWSIM'].map(esc).join(';'),
+      [
+        report.studentName,
+        report.studentGroup || '',
+        report.levelId.toUpperCase(),
+        `${report.moduleCode} - ${report.moduleName}`,
+        report.score.toFixed(2).replace('.', ','),
+        report.gradeLabel,
+        report.durationText,
+        report.mistakes,
+        report.hintsUsed || 0,
+        report.completedAtDisplay,
+        report.verificationCode
+      ].map(esc).join(';'),
+      '',
+      ['CE', 'Criterio_de_Evaluacion', 'Peso_%', 'Errores', 'Pistas', 'Nota_CE'].map(esc).join(';')
+    ];
+    (report.criteriaResults || []).forEach((c) => {
+      rows.push([
+        c.code,
+        c.title,
+        c.weight,
+        c.errors,
+        c.hints,
+        c.score.toFixed(2).replace('.', ',')
+      ].map(esc).join(';'));
+    });
+    rows.push('');
+    rows.push(['TOKEN_VERIFICACION', buildVerifyToken(report)].map(esc).join(';'));
+    return '\uFEFF' + rows.join('\r\n');
+  }
+
+  /** API pública de generación y descarga de informes PDF/CSV y verificación docente. */
   PCSim.PdfReport = {
     computeVerificationCode,
+    buildVerifyToken,
+    verifyToken,
+    buildClipboardSummary,
+    buildCsvString,
 
     generateBytes(report) {
       return buildPdfBytes(report);
@@ -431,7 +557,23 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = makeFilename(report);
+      a.download = makeFilename(report, 'pdf');
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 1500);
+      return a.download;
+    },
+
+    downloadCsv(report) {
+      const csv = buildCsvString(report);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = makeFilename(report, 'csv');
       document.body.appendChild(a);
       a.click();
       setTimeout(() => {

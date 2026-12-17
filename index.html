@@ -10,11 +10,12 @@
                           escenario 16:9 con 4 capas + alfombrilla antiestática).
    3. Modales           : #cable-align-modal (inspección y orientación de cables),
                           #connectors-guide-modal (guía de conectores, voltajes y
-                          señales de información en Modo Aprender), #fpanel-modal
-                          (zoom JFP1), #exam-start-modal (datos alumno), #post-modal
-                          (resumen BIOS y descarga PDF), #viewer3d-modal (visor 360°),
-                          #help-modal y #roadmap-modal (heredado).
-   4. Scripts           : 13 módulos IIFE que comparten `window.PCSim` (el orden
+                          señales de información en Modo Aprender), #compat-modal
+                          (reto de compatibilidad hardware), #fpanel-modal (zoom
+                          JFP1), #exam-start-modal (datos alumno), #post-modal
+                          (resumen BIOS y descarga PDF/CSV), #viewer3d-modal (visor 360°)
+                          y #help-modal.
+   4. Scripts           : 14 módulos IIFE que comparten `window.PCSim` (el orden
                           de las etiquetas <script> al final es obligatorio).
   ============================================================================
 -->
@@ -24,7 +25,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hardware Simulator — Simulador Interactivo de Montaje PC</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-retro-pc.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=7" />
+  <link rel="stylesheet" href="css/styles.css?v=9" />
 </head>
 <body>
   <!-- PANTALLA / MODAL DE SELECCIÓN DE NIVEL AL INICIAR -->
@@ -101,12 +102,29 @@
           </button>
         </div>
 
+        <div id="resume-session-banner" class="resume-session-banner hidden">
+          <div class="resume-session-info">
+            <span class="resume-dot" aria-hidden="true">↺</span>
+            <div>
+              <strong>Práctica anterior guardada (Modo Aprender)</strong>
+              <span id="resume-session-meta">SMR · Fase 1 · 0% completado</span>
+            </div>
+          </div>
+          <div class="resume-session-actions">
+            <button type="button" id="btn-resume-session" class="btn-resume-ok">▶ Reanudar</button>
+            <button type="button" id="btn-discard-session" class="btn-resume-discard" title="Borrar sesión guardada">Descartar</button>
+          </div>
+        </div>
+
         <div class="welcome-footer">
           <div class="welcome-tip">
             <span class="tip-icon">ℹ</span>
             <span>Compatible con <strong>arrastrar y soltar</strong> o <strong>clic en componente → clic en destino</strong> (ideal para portátil, tablet o pizarra digital).</span>
           </div>
           <div class="welcome-actions">
+            <button type="button" id="btn-welcome-compat" class="btn-compat-cisco" title="Actividad previa: detecta incompatibilidades hardware en presupuestos reales">
+              🧩 Compatibilidad
+            </button>
             <button type="button" id="btn-welcome-explore" class="btn-explore-cisco">
               🔍 Explorar piezas
             </button>
@@ -165,6 +183,9 @@
             <span class="metric-label">Incidencias</span>
             <strong id="mistakes-count">0</strong>
           </div>
+          <button type="button" id="btn-board-mode" class="text-bar-btn board-bar-btn" title="Activar Modo Pizarra Digital / Proyector (mayor contraste y tamaño)" aria-pressed="false">
+            📺 Pizarra
+          </button>
           <button type="button" id="btn-sound" class="icon-bar-btn" title="Activar / silenciar efectos de sonido" aria-pressed="true">
             🔊
           </button>
@@ -216,6 +237,12 @@
               Selecciona un componente de la alfombrilla antiestática
             </div>
             <div class="stage-actions-top">
+              <button type="button" id="btn-compat-challenge" class="hud-btn compat-btn" title="Abrir el Reto de Compatibilidad Hardware (6 casos prácticos)">
+                🧩 Compatibilidad
+              </button>
+              <button type="button" id="btn-airflow" class="hud-btn airflow-btn" title="Mostrar u ocultar animación de flujo de aire frío/caliente en la torre" aria-pressed="false">
+                🌬 Flujo aire
+              </button>
               <button type="button" id="btn-connectors-guide" class="hud-btn guide-btn" title="Ver guía completa de conectores, voltajes y señales de información">
                 ⚡ Conectores y voltajes
               </button>
@@ -439,7 +466,7 @@
           <div id="cguide-rails-grid" class="cguide-rails-grid"></div>
         </section>
 
-        <!-- Barra de filtros por tipo de conector -->
+        <!-- Barra de filtros por tipo de conector y botón imprimible -->
         <div class="cguide-toolbar">
           <div id="cguide-filters" class="cguide-filters" role="tablist" aria-label="Filtrar conectores por tipo">
             <button type="button" class="cguide-filter-btn active" data-filter="all">Todos (14)</button>
@@ -447,11 +474,29 @@
             <button type="button" class="cguide-filter-btn role-data" data-filter="data">⇄ Solo información (4)</button>
             <button type="button" class="cguide-filter-btn role-mixed" data-filter="mixed">⚡⇄ Mixtos: energía + información (5)</button>
           </div>
+          <button type="button" id="btn-print-connectors" class="cguide-print-btn" title="Imprimir o guardar en PDF esta guía de conectores y voltajes como ficha de taller">
+            🖨 Imprimir ficha
+          </button>
         </div>
 
         <!-- Cuadrícula de tarjetas visuales de conectores -->
         <div id="cguide-grid" class="cguide-grid"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL RETO DE COMPATIBILIDAD HARDWARE (6 CASOS PRÁCTICOS) -->
+  <div id="compat-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="compat-title">
+    <div class="dialog-card compat-card">
+      <div class="dialog-header compat-header">
+        <div>
+          <span class="cable-align-kicker">ACTIVIDAD DE TALLER · ANÁLISIS DE PRESUPUESTOS</span>
+          <h2 id="compat-title">Reto de Compatibilidad Hardware</h2>
+          <p class="dialog-sub">Detecta el componente incompatible en cada presupuesto y selecciona el recambio adecuado (socket, DDR, potencia PSU, chasis, M.2 y refrigeración).</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-modal="compat-modal" title="Cerrar reto (Esc)">✕</button>
+      </div>
+      <div id="compat-body" class="compat-body"></div>
     </div>
   </div>
 
@@ -621,7 +666,9 @@
           <button type="button" id="btn-post-replay" class="btn-secondary-dark">Repetir</button>
           <button type="button" id="btn-post-level" class="btn-secondary-dark">Cambiar nivel / modo</button>
           <button type="button" id="btn-post-try-exam" class="btn-exam-cisco">📝 Hacer Examen con PDF</button>
-          <button type="button" id="btn-download-pdf" class="btn-pdf-download hidden">📄 Descargar informe PDF para Moodle</button>
+          <button type="button" id="btn-copy-summary" class="btn-secondary-dark hidden" title="Copiar resumen de calificación y código verificable para Séneca/Moodle">📋 Copiar CE</button>
+          <button type="button" id="btn-download-csv" class="btn-secondary-dark hidden" title="Descargar tabla de criterios en CSV para hoja de cálculo o verificador">📊 CSV</button>
+          <button type="button" id="btn-download-pdf" class="btn-pdf-download hidden">📄 Descargar informe PDF</button>
         </div>
       </div>
     </div>
@@ -699,35 +746,25 @@
     </div>
   </div>
 
-  <!-- MODAL HEREDADO (actualmente sin uso: los modos Examen y Explorar ya están operativos) -->
-  <div id="roadmap-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="roadmap-title">
-    <div class="dialog-card help-card">
-      <div class="dialog-header">
-        <h2 id="roadmap-title">Modo en preparación</h2>
-        <button type="button" class="dialog-close" data-close-modal="roadmap-modal">✕</button>
-      </div>
-      <div class="help-body" id="roadmap-body"></div>
-    </div>
-  </div>
-
   <!-- SCRIPTS MODULARES (compatibles tanto en servidor HTTP como en file:// directo).
        IMPORTANTE: respetar este orden de carga porque todos cuelgan de `window.PCSim`:
        1) config + curriculum + audio (base sin dependencias)
        2) phases (define PCSim.PHASES y PCSim.CABLE_ICONS)
-       3) cable-connectors + learn-details + viewer3d + uefi + os-installer + explore + pdf-report + stage (módulos de dominio/vista)
+       3) cable-connectors + learn-details + viewer3d + uefi + os-installer + compatibility + explore + pdf-report + stage (módulos de dominio/vista)
        4) app.js (controlador principal que enlaza todo al dispararse DOMContentLoaded) -->
-  <script src="js/config.js?v=7"></script>
-  <script src="js/curriculum-andalucia.js?v=7"></script>
+  <script src="js/config.js?v=9"></script>
+  <script src="js/curriculum-andalucia.js?v=9"></script>
   <script src="js/audio.js?v=3"></script>
-  <script src="js/phases.js?v=7"></script>
+  <script src="js/phases.js?v=9"></script>
   <script src="js/cable-connectors.js?v=6"></script>
-  <script src="js/learn-details.js?v=3"></script>
-  <script src="js/viewer3d.js?v=3"></script>
-  <script src="js/uefi.js?v=3"></script>
-  <script src="js/os-installer.js?v=7"></script>
-  <script src="js/explore.js?v=3"></script>
-  <script src="js/pdf-report.js?v=7"></script>
-  <script src="js/stage.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="js/learn-details.js?v=9"></script>
+  <script src="js/viewer3d.js?v=9"></script>
+  <script src="js/uefi.js?v=8"></script>
+  <script src="js/os-installer.js?v=9"></script>
+  <script src="js/compatibility.js?v=9"></script>
+  <script src="js/explore.js?v=9"></script>
+  <script src="js/pdf-report.js?v=8"></script>
+  <script src="js/stage.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>

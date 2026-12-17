@@ -6,7 +6,7 @@
  *   Evento DOM / Callback de módulo -> Mutación de `state` -> `renderAll()`
  *
  * Modos de ejecución (`state.mode`):
- *  - `'learn'`  : Montaje guiado en 8 fases con pistas, instrucciones, salto de
+ *  - `'learn'`  : Montaje guiado en 9 fases con pistas, instrucciones, salto de
  *                 fase, fichas ampliadas (`learn-details.js`) y Visor 3D.
  *  - `'exam'`   : Evaluación cronometrada sin salto de fase ni instrucciones,
  *                 navegación secuencial estricta (`maxReachedPhaseIndex`), registro
@@ -17,7 +17,7 @@
  * Dependencias previas obligatorias en `window.PCSim`:
  *  `LEVELS`, `VIEWS`, `Curriculum`, `Audio`, `PHASES`, `RAM_SLOTS`,
  *  `CableConnectors`, `LEARN_DETAILS`, `Viewer3D`, `UEFI`, `OSInstaller`,
- *  `Explore`, `PdfReport`, `Stage`.
+ *  `Compatibility`, `Explore`, `PdfReport`, `Stage`.
  * ============================================================================
  */
 (function (global) {
@@ -54,15 +54,200 @@
       studentName: '',
       studentGroup: '',
       modalLevel: 'smr',          // Nivel preseleccionado en el modal de inicio de examen
+      seed: null,                 // Semilla aleatoria de variaciones por intento
+      overrides: null,            // { angleOffsets, uefiBootOrder, asirTargetSubnet }
       mistakesLog: [],            // [{ time, phaseNum, phaseId, stepId, componentLabel, message }]
       hintsLog: [],               // [{ time, phaseNum, phaseId, stepId, componentLabel }]
       phaseMistakes: {},          // { [phaseId]: number }
       timerId: null,              // Intervalo de 1 s del cronómetro de examen
       elapsedSec: 0,
-      lastReport: null            // Último informe compilado listo para descargar en PDF
+      lastReport: null            // Último informe compilado listo para descargar en PDF/CSV
     },
+    boardMode: false,             // Modo Pizarra Digital / Proyector (alto contraste)
+    showAirflow: false,           // Animación didáctica de flujo de aire térmico (solo Modo Aprender)
     toastTimer: null
   };
+
+  const LEARN_STORAGE_KEY = 'hwsim_learn_session_v1';
+  const BOARD_STORAGE_KEY = 'hwsim_board_mode';
+
+  /* ============== PERSISTENCIA MODO APRENDER, MODO PIZARRA Y ALEATORIEDAD EXAMEN ============== */
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** Genera variaciones aleatorias por intento de Examen (ángulos, orden inicial Boot UEFI y subred ASIR). */
+  function createExamOverrides(seed) {
+    const rng = mulberry32(seed);
+    const angleOffsets = {};
+
+    PCSim.PHASES.forEach((p) => {
+      p.steps.forEach((s) => {
+        if (s.align) {
+          const stepDeg = s.align.stepDeg || 90;
+          const choices = [];
+          for (let a = 0; a < 360; a += stepDeg) {
+            if (a !== s.align.correctAngle) choices.push(a);
+          }
+          if (choices.length > 0) {
+            angleOffsets[s.id] = choices[Math.floor(rng() * choices.length)];
+          }
+        }
+      });
+    });
+
+    if (PCSim.CableConnectors) {
+      PCSim.CableConnectors.listAll().forEach((c) => {
+        const choices = [90, 180, 270].filter((a) => a !== c.correctAngle);
+        angleOffsets[c.stepId] = choices[Math.floor(rng() * choices.length)];
+      });
+    }
+
+    const baseBoot = (PCSim.UEFI && PCSim.UEFI.DEFAULT_BOOT_ORDER)
+      ? PCSim.UEFI.DEFAULT_BOOT_ORDER.map((d) => ({ ...d }))
+      : [];
+    for (let i = baseBoot.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [baseBoot[i], baseBoot[j]] = [baseBoot[j], baseBoot[i]];
+    }
+    // Garantizar que el USB nunca empiece en 1ª posición en Examen
+    if (baseBoot.length > 1 && baseBoot[0].id === 'usb') {
+      const swapIdx = 1 + Math.floor(rng() * (baseBoot.length - 1));
+      [baseBoot[0], baseBoot[swapIdx]] = [baseBoot[swapIdx], baseBoot[0]];
+    }
+
+    const subnets = (PCSim.OSInstaller && PCSim.OSInstaller.ASIR_EXAM_SUBNETS) || [];
+    const asirTargetSubnet = subnets.length > 0
+      ? { ...subnets[Math.floor(rng() * subnets.length)] }
+      : null;
+
+    return { angleOffsets, uefiBootOrder: baseBoot, asirTargetSubnet };
+  }
+
+  function saveLearnSession() {
+    if (state.mode !== 'learn') return;
+    if (state.completedSteps.size === 0 || state.completedSteps.size >= getAllStepsCount()) return;
+    try {
+      const payload = {
+        version: 1,
+        savedAt: new Date().toISOString(),
+        levelId: state.levelId,
+        currentPhaseIndex: state.currentPhaseIndex,
+        completedSteps: Array.from(state.completedSteps),
+        installedRamSlots: state.installedRamSlots.slice(),
+        psuSwitchOn: !!state.psuSwitchOn,
+        mistakes: state.mistakes,
+        hintsUsed: state.hintsUsed,
+        uefi: state.uefi,
+        os: state.os
+      };
+      global.localStorage.setItem(LEARN_STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {
+      // Ignorar si el navegador bloquea localStorage en modo privado/file://
+    }
+  }
+
+  function loadLearnSession() {
+    try {
+      const raw = global.localStorage.getItem(LEARN_STORAGE_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (!data || data.version !== 1 || !Array.isArray(data.completedSteps) || data.completedSteps.length === 0) {
+        return null;
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearLearnSession() {
+    try {
+      global.localStorage.removeItem(LEARN_STORAGE_KEY);
+    } catch (_) { /* noop */ }
+    renderResumeBanner();
+  }
+
+  function renderResumeBanner() {
+    const banner = document.getElementById('resume-session-banner');
+    const meta = document.getElementById('resume-session-meta');
+    if (!banner || !meta) return;
+    const saved = loadLearnSession();
+    if (!saved) {
+      banner.classList.add('hidden');
+      return;
+    }
+    const lvl = (PCSim.LEVELS[saved.levelId] && PCSim.LEVELS[saved.levelId].shortName) || saved.levelId;
+    const pct = Math.min(99, Math.round((saved.completedSteps.length / getAllStepsCount()) * 100));
+    const phaseNum = (saved.currentPhaseIndex || 0) + 1;
+    meta.textContent = `${lvl} · Fase ${phaseNum}/${PCSim.PHASES.length} · ${pct}% completado`;
+    banner.classList.remove('hidden');
+  }
+
+  function resumeLearnSession() {
+    const saved = loadLearnSession();
+    if (!saved) return;
+    state.mode = 'learn';
+    stopExamTimer();
+    state.levelId = PCSim.LEVELS[saved.levelId] ? saved.levelId : 'smr';
+    state.currentPhaseIndex = Math.max(0, Math.min(PCSim.PHASES.length - 1, saved.currentPhaseIndex || 0));
+    state.maxReachedPhaseIndex = state.currentPhaseIndex;
+    state.completedSteps = new Set(saved.completedSteps || []);
+    state.installedRamSlots = Array.isArray(saved.installedRamSlots) ? saved.installedRamSlots.slice() : [];
+    state.psuSwitchOn = !!saved.psuSwitchOn;
+    state.mistakes = Number(saved.mistakes || 0);
+    state.hintsUsed = Number(saved.hintsUsed || 0);
+    state.startTime = Date.now();
+    state.uefi = Object.assign(PCSim.UEFI.createInitialState(state.levelId), saved.uefi || {});
+    state.os = Object.assign(PCSim.OSInstaller.createInitialState(state.levelId), saved.os || {});
+    if (state.os.installing) state.os.installing = false;
+    state.selectedPartId = null;
+    state.inspectedPartId = null;
+    state.hintStepId = null;
+    state.currentView = computeActiveView();
+    document.getElementById('difficulty-modal').classList.remove('active');
+    renderAll();
+    showToast('success', `Práctica reanudada en Fase ${state.currentPhaseIndex + 1} (${getLevel().shortName}).`, 3800);
+  }
+
+  function setBoardMode(enabled) {
+    state.boardMode = !!enabled;
+    document.body.classList.toggle('board-mode', state.boardMode);
+    const btn = document.getElementById('btn-board-mode');
+    if (btn) {
+      btn.classList.toggle('active', state.boardMode);
+      btn.setAttribute('aria-pressed', String(state.boardMode));
+      btn.textContent = state.boardMode ? '📺 Pizarra ON' : '📺 Pizarra';
+    }
+    try {
+      global.localStorage.setItem(BOARD_STORAGE_KEY, state.boardMode ? '1' : '0');
+    } catch (_) { /* noop */ }
+  }
+
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    }
+    return fallbackCopy(text);
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (_) { /* noop */ }
+    document.body.removeChild(ta);
+    return Promise.resolve();
+  }
 
   /* ============== UTILIDADES ============== */
   function getLevel() {
@@ -211,6 +396,17 @@
     const guideBtn = document.getElementById('btn-connectors-guide');
     if (guideBtn) {
       guideBtn.classList.toggle('hidden', state.mode !== 'learn');
+    }
+    const compatBtn = document.getElementById('btn-compat-challenge');
+    if (compatBtn) {
+      compatBtn.classList.toggle('hidden', state.mode === 'exam');
+    }
+    const airflowBtn = document.getElementById('btn-airflow');
+    if (airflowBtn) {
+      const showAirBtn = state.mode === 'learn' && state.currentView === 'case_interior';
+      airflowBtn.classList.toggle('hidden', !showAirBtn);
+      airflowBtn.classList.toggle('active', !!state.showAirflow);
+      airflowBtn.setAttribute('aria-pressed', String(!!state.showAirflow));
     }
     // En Modo Examen el botón Pista SÍ está disponible (registrando penalización en el criterio correspondiente)
     const hintBtn = document.getElementById('btn-hint');
@@ -443,7 +639,11 @@
         card.style.cursor = 'pointer';
         card.addEventListener('click', () => {
           if (state.os && !state.os.installing && step.osStep) {
-            state.os.activeStep = step.osStep;
+            if (step.osStep === 'terminal' && !state.os.installDone) {
+              showToast('info', 'Instala primero SO-Linux en el paso 6 para arrancar GRUB y abrir la terminal.');
+              return;
+            }
+            state.os.activeStep = (step.osStep === 'terminal' && !state.os.grubBooted) ? 'grub' : step.osStep;
             PCSim.Audio.rotate();
             renderAll();
           }
@@ -508,8 +708,12 @@
     if (phase.isOsPhase) {
       const doneCount = ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account']
         .filter((id) => state.completedSteps.has(id)).length;
-      if (state.os && state.os.installDone) {
-        hintEl.textContent = 'SO-Linux 24.04 LTS instalado · Pulsa "Reiniciar y finalizar"';
+      if (state.completedSteps.has('os_verify')) {
+        hintEl.textContent = 'Verificación en terminal completa · Pulsa "Finalizar y ver informe"';
+      } else if (state.os && state.os.installDone) {
+        hintEl.textContent = state.os.grubBooted
+          ? 'SO-Linux arrancado · Ejecuta los comandos de verificación en la terminal'
+          : 'SO-Linux instalado · Reinicia al gestor GRUB UEFI para verificar el sistema';
       } else if (doneCount === 5) {
         hintEl.textContent = 'Asistente completo (5/5) · Pulsa "Instalar SO-Linux ahora"';
       } else {
@@ -835,10 +1039,13 @@
 
   /* ============== RULETA DE ROTACIÓN ESTILO CISCO ============== */
   function openAlignWidget(step, extra) {
+    const examAngle = state.mode === 'exam' && state.exam.overrides && state.exam.overrides.angleOffsets
+      ? state.exam.overrides.angleOffsets[step.id]
+      : undefined;
     state.pendingAlign = {
       step,
       extra,
-      angle: step.align.initialAngle
+      angle: typeof examAngle === 'number' ? examAngle : step.align.initialAngle
     };
 
     const widget = document.getElementById('align-widget');
@@ -914,11 +1121,14 @@
     }
 
     closeAlignWidget();
+    const examAngle = state.mode === 'exam' && state.exam.overrides && state.exam.overrides.angleOffsets
+      ? state.exam.overrides.angleOffsets[step.id]
+      : undefined;
     state.pendingCableAlign = {
       step,
       extra,
       spec,
-      angle: spec.initialAngle,
+      angle: typeof examAngle === 'number' ? examAngle : spec.initialAngle,
       connecting: false
     };
 
@@ -1414,7 +1624,8 @@
       ['os_software', res.softwareOk],
       ['os_partitions', res.partitionsOk],
       ['os_account', res.accountOk],
-      ['os_install', res.installOk]
+      ['os_install', res.installOk],
+      ['os_verify', res.verifyOk]
     ];
     map.forEach(([id, ok]) => {
       if (ok) state.completedSteps.add(id);
@@ -1427,9 +1638,11 @@
     renderAll();
   }
 
-  /** Completa la Fase 9 tras el reinicio final de SO-Linux y abre el resumen POST / boletín PDF. */
+  /** Completa la Fase 9 tras la verificación en terminal de SO-Linux y abre el resumen POST / boletín PDF. */
   function handleOsComplete() {
     state.completedSteps.add('os_install');
+    state.completedSteps.add('os_verify');
+    if (state.mode === 'learn') clearLearnSession();
     PCSim.Audio.postBeep();
     renderAll();
     showPostSummaryModal();
@@ -1547,6 +1760,8 @@
     const banner = document.getElementById('exam-result-banner');
     const criteriaBox = document.getElementById('exam-criteria-box');
     const pdfBtn = document.getElementById('btn-download-pdf');
+    const csvBtn = document.getElementById('btn-download-csv');
+    const copyBtn = document.getElementById('btn-copy-summary');
     const tryExamBtn = document.getElementById('btn-post-try-exam');
     const topbarTitle = document.getElementById('bios-topbar-title');
     const postTitle = document.getElementById('post-title');
@@ -1601,6 +1816,8 @@
       banner.classList.remove('hidden');
       criteriaBox.classList.remove('hidden');
       pdfBtn.classList.remove('hidden');
+      if (csvBtn) csvBtn.classList.remove('hidden');
+      if (copyBtn) copyBtn.classList.remove('hidden');
       tryExamBtn.classList.add('hidden');
     } else {
       state.exam.lastReport = null;
@@ -1608,7 +1825,7 @@
       postTitle.textContent = '¡Arranque correcto! Equipo montado y verificado';
 
       if (state.mistakes === 0 && state.hintsUsed === 0) {
-        gradeEl.textContent = 'Sobresaliente (Montaje y UEFI impecables)';
+        gradeEl.textContent = 'Sobresaliente (Montaje, UEFI y SO-Linux impecables)';
       } else if (state.mistakes <= 3) {
         gradeEl.textContent = 'Notable (Buen dominio técnico)';
       } else {
@@ -1617,6 +1834,8 @@
       banner.classList.add('hidden');
       criteriaBox.classList.add('hidden');
       pdfBtn.classList.add('hidden');
+      if (csvBtn) csvBtn.classList.add('hidden');
+      if (copyBtn) copyBtn.classList.add('hidden');
       tryExamBtn.classList.remove('hidden');
     }
 
@@ -1671,6 +1890,8 @@
     state.levelId = levelId;
     state.exam.studentName = studentName.trim();
     state.exam.studentGroup = studentGroup.trim();
+    state.exam.seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    state.exam.overrides = createExamOverrides(state.exam.seed);
     state.exam.mistakesLog = [];
     state.exam.hintsLog = [];
     state.exam.phaseMistakes = {};
@@ -1778,12 +1999,25 @@
     if (phase.isOsPhase) {
       state.hintsUsed += 1;
       const cfg = getLevel().os;
-      if (!nextStep || nextStep.id === 'os_install') {
+      if (!nextStep || nextStep.id === 'os_verify') {
+        logExamHint('os_verify', 'Verificación Terminal');
+        state.hintStepId = 'os_verify';
+        if (state.os.installDone) {
+          state.os.activeStep = state.os.grubBooted ? 'terminal' : 'grub';
+        }
+        renderAll();
+        const cmdsTxt = (cfg.verifyCommands || ['lsblk', 'ip a']).join(', ');
+        showToast('info', state.os.grubBooted
+          ? `💡 Pista (Terminal): ejecuta los comandos requeridos: ${cmdsTxt}.`
+          : '💡 Pista (GRUB): arranca SO-Linux 24.04 LTS desde GRUB y ejecuta los comandos de verificación.', 5600);
+        return;
+      }
+      if (nextStep.id === 'os_install') {
         logExamHint('os_install', 'Instalar SO-Linux');
         state.hintStepId = 'os_install';
         state.os.activeStep = 'summary';
         renderAll();
-        showToast('info', state.os.installDone ? '💡 Pista: pulsa "Reiniciar y finalizar →" para cerrar la instalación.' : '💡 Pista: todos los pasos están listos. Pulsa "Instalar SO-Linux ahora →".', 5200);
+        showToast('info', '💡 Pista: todos los pasos están listos. Pulsa "Instalar SO-Linux ahora →".', 5200);
         return;
       }
       logExamHint(nextStep.id, nextStep.shortLabel);
@@ -1793,7 +2027,9 @@
       const osHints = {
         os_locale: '💡 Pista (Idioma): elige Español (España), teclado Español (ES) y zona horaria Europe/Madrid.',
         os_network: cfg.requireStaticIp
-          ? '💡 Pista (Red ASIR): activa Manual (IPv4 estática) e introduce IP, /24, puerta de enlace en la misma subred y DNS (ej. 192.168.1.50 / 24 / 192.168.1.1 / 1.1.1.1).'
+          ? (state.os.targetSubnet
+              ? `💡 Pista (Red ASIR): activa Manual (IPv4 estática) dentro de la red asignada ${state.os.targetSubnet.net}/${state.os.targetSubnet.cidr} con puerta de enlace en la misma subred y DNS.`
+              : '💡 Pista (Red ASIR): activa Manual (IPv4 estática) e introduce IP, /24, puerta de enlace en la misma subred y DNS (ej. 192.168.1.50 / 24 / 192.168.1.1 / 1.1.1.1).')
           : '💡 Pista (Red): deja activa la interfaz enp3s0 en DHCP (o introduce una IPv4 estática válida) y pulsa Aplicar.',
         os_software: cfg.requireSshServer
           ? '💡 Pista (Software ASIR): marca Actualizaciones/controladores, Servidor OpenSSH y al menos una herramienta técnica (Red o KVM).'
@@ -1801,7 +2037,7 @@
         os_partitions: cfg.allowGuidedPartition
           ? '💡 Pista (Particiones FPB): en modo guiado selecciona el disco rápido /dev/nvme0n1 (SSD M.2 NVMe 1 TB).'
           : cfg.requireSeparateHome
-          ? `💡 Pista (Particiones ASIR): modo manual GPT con /boot/efi (FAT32 ≥ ${cfg.minEfiMb} MB), / (ext4 ≥ ${cfg.minRootGb} GB), /home (ext4 ≥ ${cfg.minHomeGb} GB) y swap (≥ ${cfg.minSwapGb} GB).`
+          ? `💡 Pista (Particiones ASIR): modo manual GPT con /boot/efi (FAT32 ≥ ${cfg.minEfiMb} MB), / (ext4 ≥ ${cfg.minRootGb} GB), /home (ext4 ≥ ${cfg.minHomeGb} GB), swap (≥ ${cfg.minSwapGb} GB) y activar LVM o cifrado LUKS.`
           : `💡 Pista (Particiones SMR): modo manual GPT sobre /dev/nvme0n1 con /boot/efi (FAT32 ≥ ${cfg.minEfiMb} MB), / (ext4 ≥ ${cfg.minRootGb} GB) y swap (≥ ${cfg.minSwapGb} GB).`,
         os_account: cfg.requireStrongUserPass
           ? `💡 Pista (Cuenta ASIR): usuario en minúsculas, hostname sin espacios, contraseña ≥ ${cfg.minUserPassLen} caracteres con letras y números, y exigir contraseña al iniciar sesión.`
@@ -1848,11 +2084,13 @@
     state.selectedPartId = null;
     state.hintStepId = null;
     state.psuSwitchOn = false;
+    state.showAirflow = false;
     state.mistakes = 0;
     state.hintsUsed = 0;
     state.startTime = Date.now();
-    state.uefi = PCSim.UEFI.createInitialState(state.levelId);
-    state.os = PCSim.OSInstaller.createInitialState(state.levelId);
+    const examOv = state.mode === 'exam' ? state.exam.overrides : null;
+    state.uefi = PCSim.UEFI.createInitialState(state.levelId, examOv);
+    state.os = PCSim.OSInstaller.createInitialState(state.levelId, examOv);
     state.exam.mistakesLog = [];
     state.exam.hintsLog = [];
     state.exam.phaseMistakes = {};
@@ -1861,12 +2099,15 @@
     document.getElementById('fpanel-modal').classList.remove('active');
     const cgModal = document.getElementById('connectors-guide-modal');
     if (cgModal) cgModal.classList.remove('active');
+    const cpModal = document.getElementById('compat-modal');
+    if (cpModal) cpModal.classList.remove('active');
 
     if (state.mode === 'exam' && !openDifficultyModal) {
       startExamTimer();
     }
 
     if (openDifficultyModal) {
+      renderResumeBanner();
       document.getElementById('difficulty-modal').classList.add('active');
     }
     renderAll();
@@ -1883,6 +2124,8 @@
     document.getElementById('post-modal').classList.remove('active');
     const cgModal = document.getElementById('connectors-guide-modal');
     if (cgModal) cgModal.classList.remove('active');
+    const cpModal = document.getElementById('compat-modal');
+    if (cpModal) cpModal.classList.remove('active');
     renderAll();
     showToast('info', 'Modo Explorar activo: haz clic en los puntos numerados y responde las preguntas rápidas.', 4200);
   }
@@ -1922,6 +2165,7 @@
       onOsComplete: () => handleOsComplete(),
       onExploreChanged: () => renderAll()
     });
+    saveLearnSession();
   }
 
   /* ============== INICIALIZACIÓN Y EVENTOS ============== */
@@ -1943,9 +2187,13 @@
       if (!state.startTime) state.startTime = Date.now();
       state.uefi = PCSim.UEFI.createInitialState(state.levelId);
       state.os = PCSim.OSInstaller.createInitialState(state.levelId);
-      ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization', 'uefi_save', 'os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install'].forEach((id) => state.completedSteps.delete(id));
+      ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization', 'uefi_save', 'os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install', 'os_verify'].forEach((id) => state.completedSteps.delete(id));
       renderAll();
       showToast('info', `Modo Aprender (${getLevel().name}) activado. Empieza por la Fase 1: Fuente de Alimentación.`);
+    });
+
+    document.getElementById('btn-welcome-compat').addEventListener('click', () => {
+      if (PCSim.Compatibility) PCSim.Compatibility.open();
     });
 
     document.getElementById('btn-welcome-explore').addEventListener('click', () => {
@@ -1955,6 +2203,33 @@
     document.getElementById('btn-welcome-exam').addEventListener('click', () => {
       document.getElementById('difficulty-modal').classList.remove('active');
       openExamStartModal();
+    });
+
+    // Reanudar / descartar sesión guardada en Modo Aprender (Sprint 1)
+    document.getElementById('btn-resume-session').addEventListener('click', () => {
+      resumeLearnSession();
+    });
+    document.getElementById('btn-discard-session').addEventListener('click', () => {
+      clearLearnSession();
+      showToast('info', 'Sesión anterior descartada.');
+    });
+
+    // Modo Pizarra Digital / Proyector (Sprint 1)
+    document.getElementById('btn-board-mode').addEventListener('click', () => {
+      setBoardMode(!state.boardMode);
+      showToast('info', state.boardMode ? 'Modo Pizarra Digital activado (mayor tamaño y contraste).' : 'Modo Pizarra Digital desactivado.');
+    });
+
+    // Ficha imprimible de Conectores y Voltajes (Sprint 1)
+    document.getElementById('btn-print-connectors').addEventListener('click', () => {
+      document.body.classList.add('printing-connectors-guide');
+      const cleanup = () => {
+        document.body.classList.remove('printing-connectors-guide');
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup);
+      setTimeout(() => window.print(), 60);
+      setTimeout(cleanup, 4000);
     });
 
     // Botones de la barra superior
@@ -1975,6 +2250,7 @@
     });
 
     document.getElementById('btn-reset').addEventListener('click', () => {
+      if (state.mode === 'learn') clearLearnSession();
       resetSimulation(false);
       showToast('info', 'Montaje reiniciado desde la Fase 1.');
     });
@@ -1984,6 +2260,17 @@
     });
 
     // Botones HUD del escenario
+    document.getElementById('btn-compat-challenge').addEventListener('click', () => {
+      if (PCSim.Compatibility) PCSim.Compatibility.open();
+    });
+    document.getElementById('btn-airflow').addEventListener('click', () => {
+      state.showAirflow = !state.showAirflow;
+      PCSim.Audio.rotate();
+      renderAll();
+      if (state.showAirflow) {
+        showToast('info', 'Flujo térmico activo: aire frío entra por el frontal/PSU (azul) y sale caliente por atrás/arriba (rojo).', 4200);
+      }
+    });
     document.getElementById('btn-connectors-guide').addEventListener('click', () => openConnectorsGuideModal('all'));
     document.getElementById('btn-hint').addEventListener('click', triggerHint);
     document.getElementById('btn-skip-phase').addEventListener('click', skipCurrentPhase);
@@ -2028,8 +2315,12 @@
       if (PCSim.Viewer3D) PCSim.Viewer3D.close();
     });
 
-    // Atajos de teclado para la ruleta, Visor 3D, guía de conectores y tecla F10 en UEFI
+    // Atajos de teclado para la ruleta, Visor 3D, guía de conectores, compatibilidad y tecla F10 en UEFI
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('compat-modal').classList.contains('active')) {
+        if (PCSim.Compatibility) PCSim.Compatibility.close();
+        return;
+      }
       if (e.key === 'Escape' && document.getElementById('connectors-guide-modal').classList.contains('active')) {
         document.getElementById('connectors-guide-modal').classList.remove('active');
         return;
@@ -2120,14 +2411,30 @@
       const filename = PCSim.PdfReport.download(state.exam.lastReport);
       showToast('success', `Informe PDF descargado: ${filename} (listo para subir a Moodle).`, 5200);
     });
+    document.getElementById('btn-download-csv').addEventListener('click', () => {
+      if (!state.exam.lastReport) return;
+      const filename = PCSim.PdfReport.downloadCsv(state.exam.lastReport);
+      showToast('success', `CSV de Criterios descargado: ${filename} (compatible con Excel / Séneca / verificador.html).`, 5200);
+    });
+    document.getElementById('btn-copy-summary').addEventListener('click', () => {
+      if (!state.exam.lastReport) return;
+      const txt = PCSim.PdfReport.buildClipboardSummary(state.exam.lastReport);
+      copyTextToClipboard(txt).then(() => {
+        showToast('success', 'Resumen de Criterios y token HWSIM copiados al portapapeles.', 4200);
+      });
+    });
   }
 
-  /** Arranca la aplicación una vez cargado el DOM inicializando UEFI, Explorar y listeners. */
+  /** Arranca la aplicación una vez cargado el DOM inicializando UEFI, SO-Linux, Explorar, Pizarra y listeners. */
   document.addEventListener('DOMContentLoaded', () => {
     state.uefi = PCSim.UEFI.createInitialState(state.levelId);
     state.os = PCSim.OSInstaller.createInitialState(state.levelId);
     state.explore = PCSim.Explore.createInitialState();
+    try {
+      if (global.localStorage.getItem(BOARD_STORAGE_KEY) === '1') setBoardMode(true);
+    } catch (_) { /* noop */ }
     initEvents();
+    renderResumeBanner();
     renderAll();
   });
 })(window);

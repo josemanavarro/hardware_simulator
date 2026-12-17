@@ -66,6 +66,8 @@
         requireSshServer: false,
         requireAdminTools: false,
         requireThirdPartyUpdates: true,
+        requireLvmOrLuks: false,
+        verifyCommands: ['lsblk', 'ip a'],
         minUserPassLen: 4,
         requireStrongUserPass: false,
         forbidAutoLogin: false
@@ -109,6 +111,8 @@
         requireSshServer: false,
         requireAdminTools: false,
         requireThirdPartyUpdates: true,
+        requireLvmOrLuks: false,
+        verifyCommands: ['lsblk', 'ip a', 'free -h'],
         minUserPassLen: 6,
         requireStrongUserPass: false,
         forbidAutoLogin: false
@@ -152,6 +156,8 @@
         requireSshServer: true,
         requireAdminTools: true,
         requireThirdPartyUpdates: true,
+        requireLvmOrLuks: true,
+        verifyCommands: ['lsblk', 'ip a', 'systemctl status ssh', 'lscpu'],
         minUserPassLen: 8,
         requireStrongUserPass: true,
         forbidAutoLogin: true

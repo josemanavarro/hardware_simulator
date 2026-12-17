@@ -37,13 +37,21 @@
     sata: { id: 'sata', dev: '/dev/sda', label: 'SATA6G_1 · SSD SATA 2.5"', totalGb: 500 }
   };
 
+  const ASIR_EXAM_SUBNETS = [
+    { net: '192.168.20.0', cidr: 24, ipHint: '192.168.20.50', gwHint: '192.168.20.1' },
+    { net: '10.10.5.0', cidr: 24, ipHint: '10.10.5.50', gwHint: '10.10.5.1' },
+    { net: '172.16.30.0', cidr: 24, ipHint: '172.16.30.50', gwHint: '172.16.30.1' },
+    { net: '192.168.50.0', cidr: 24, ipHint: '192.168.50.50', gwHint: '192.168.50.1' }
+  ];
+
   const STEP_META = [
     { key: 'locale', stepId: 'os_locale', num: 1, title: 'Idioma y teclado', short: 'Idioma' },
     { key: 'network', stepId: 'os_network', num: 2, title: 'Red e Internet', short: 'Red' },
     { key: 'software', stepId: 'os_software', num: 3, title: 'Aplicaciones y software', short: 'Software' },
     { key: 'partitions', stepId: 'os_partitions', num: 4, title: 'Particiones de disco', short: 'Particiones' },
     { key: 'account', stepId: 'os_account', num: 5, title: 'Cuenta de usuario', short: 'Cuenta' },
-    { key: 'summary', stepId: 'os_install', num: 6, title: 'Resumen e instalación', short: 'Instalar' }
+    { key: 'summary', stepId: 'os_install', num: 6, title: 'Resumen e instalación', short: 'Instalar' },
+    { key: 'terminal', stepId: 'os_verify', num: 7, title: 'GRUB y Terminal', short: 'Terminal' }
   ];
 
   /** Logotipo neutro de SO-Linux (terminal hexagonal en azul/verde, sin iconos de marcas comerciales). */
@@ -90,6 +98,18 @@
 
     const dnsInt = parseIpv4(os.dns);
     if (dnsInt === null) return { ok: false, reason: 'Servidor DNS IPv4 no válido (ejemplo: 1.1.1.1 o 8.8.8.8).' };
+
+    // Si el Modo Examen ASIR asignó una subred específica, validar pertenencia exacta
+    if (os.targetSubnet && os.targetSubnet.net) {
+      const targetNetInt = parseIpv4(os.targetSubnet.net);
+      const targetMask = (~0 << (32 - os.targetSubnet.cidr)) >>> 0;
+      if (cidr !== os.targetSubnet.cidr) {
+        return { ok: false, reason: `En este examen debes usar el prefijo de red asignado /${os.targetSubnet.cidr} (red ${os.targetSubnet.net}/${os.targetSubnet.cidr}).` };
+      }
+      if (((ipInt & targetMask) >>> 0) !== ((targetNetInt & targetMask) >>> 0)) {
+        return { ok: false, reason: `La IP (${os.ip}) no pertenece a la subred asignada para este examen (${os.targetSubnet.net}/${os.targetSubnet.cidr}).` };
+      }
+    }
 
     return { ok: true };
   }
@@ -184,6 +204,10 @@
       }
     }
 
+    if (cfg.requireLvmOrLuks && !os.useLvm && !os.useLuks) {
+      return { ok: false, reason: 'En nivel ASIR debes activar al menos Volúmenes Lógicos (LVM) o Cifrado LUKS en /home en las opciones avanzadas de almacenamiento.' };
+    }
+
     return { ok: true };
   }
 
@@ -223,8 +247,11 @@
    * Estado inicial, evaluación de criterios y autocompletado
    * -------------------------------------------------------------------------- */
 
-  function createInitialState(levelId) {
+  function createInitialState(levelId, examOverrides = null) {
     const cfg = PCSim.LEVELS[levelId].os;
+    const targetSubnet = (examOverrides && examOverrides.asirTargetSubnet && cfg.requireStaticIp)
+      ? { ...examOverrides.asirTargetSubnet }
+      : null;
     return {
       activeStep: 'locale',
       // 1. Idioma y teclado
@@ -235,8 +262,9 @@
       // 2. Red
       ifaceEnabled: true,
       netMode: 'dhcp', // 'dhcp' | 'static'
+      targetSubnet,
       ip: '',
-      cidr: '24',
+      cidr: targetSubnet ? String(targetSubnet.cidr) : '24',
       gateway: '',
       dns: '',
       netValidated: false,
@@ -248,13 +276,16 @@
       pkgNetTools: false,
       pkgVirt: false,
       softwareValidated: false,
-      // 4. Particiones
+      // 4. Particiones + opciones avanzadas (LVM / LUKS / RAID 1)
       partMode: cfg.allowGuidedPartition ? 'guided' : 'manual',
       guidedDisk: '',
       selectedDisk: 'nvme',
       partitions: [],
       nextPartId: 1,
       partDraft: { disk: 'nvme', size: '512', unit: 'MB', fs: 'fat32', mount: '/boot/efi' },
+      useLvm: false,
+      useLuks: false,
+      useRaid1: false,
       partitionsValidated: false,
       // 5. Cuenta
       fullName: '',
@@ -269,7 +300,11 @@
       installProgress: 0,
       installStageText: '',
       installLog: [],
-      installDone: false
+      installDone: false,
+      // 7. Arranque GRUB y verificación en terminal post-instalación
+      grubBooted: false,
+      verifiedCmds: [],
+      terminalHistory: []
     };
   }
 
@@ -304,6 +339,9 @@
     const partitionsOk = !!os.partitionsValidated && validatePartitions(os, levelId).ok;
     const accountOk = !!os.accountValidated && validateAccount(os, levelId).ok;
     const installOk = !!os.installDone;
+    const reqCmds = cfg.verifyCommands || ['lsblk', 'ip a'];
+    const doneCmds = os.verifiedCmds || [];
+    const verifyOk = installOk && !!os.grubBooted && reqCmds.every((c) => doneCmds.includes(c));
 
     return {
       localeOk,
@@ -311,7 +349,8 @@
       softwareOk,
       partitionsOk,
       accountOk,
-      installOk
+      installOk,
+      verifyOk
     };
   }
 
@@ -325,9 +364,9 @@
     os.ifaceEnabled = true;
     if (cfg.requireStaticIp) {
       os.netMode = 'static';
-      os.ip = '192.168.10.50';
-      os.cidr = '24';
-      os.gateway = '192.168.10.1';
+      os.ip = os.targetSubnet ? os.targetSubnet.ipHint : '192.168.10.50';
+      os.cidr = os.targetSubnet ? String(os.targetSubnet.cidr) : '24';
+      os.gateway = os.targetSubnet ? os.targetSubnet.gwHint : '192.168.10.1';
       os.dns = '1.1.1.1';
     } else {
       os.netMode = 'dhcp';
@@ -346,6 +385,9 @@
       os.partMode = 'guided';
       os.guidedDisk = 'nvme';
       os.partitions = [];
+      os.useLvm = false;
+      os.useLuks = false;
+      os.useRaid1 = false;
     } else {
       os.partMode = 'manual';
       os.partitions = [
@@ -356,6 +398,9 @@
       if (cfg.requireSeparateHome) {
         os.partitions.push({ id: 4, disk: 'sata', size: 400, unit: 'GB', fs: 'ext4', mount: '/home' });
       }
+      os.useLvm = !!cfg.requireLvmOrLuks;
+      os.useLuks = !!cfg.requireLvmOrLuks;
+      os.useRaid1 = false;
       os.nextPartId = 5;
     }
     os.partitionsValidated = true;
@@ -369,20 +414,188 @@
     os.accountValidated = true;
     os.installDone = true;
     os.installProgress = 100;
+    os.grubBooted = true;
+    os.verifiedCmds = (cfg.verifyCommands || ['lsblk', 'ip a']).slice();
   }
 
   /** Genera un resumen compacto de la instalación SO-Linux para el modal final y el PDF. */
   function buildSummaryText(os, levelId) {
     if (!os) return 'SO-Linux 24.04 LTS';
     const partTxt = os.partMode === 'guided'
-      ? 'GPT guiado en NVMe'
-      : `GPT manual (${(os.partitions || []).map((p) => p.mount).join(', ')})`;
+      ? 'GPT guiado NVMe'
+      : `GPT (${(os.partitions || []).map((p) => p.mount).join(', ')})`;
+    const advTags = [
+      os.useLvm ? 'LVM' : '',
+      os.useLuks ? 'LUKS' : '',
+      os.useRaid1 ? 'RAID1' : ''
+    ].filter(Boolean).join('+');
     const netTxt = os.netMode === 'static'
-      ? `IP fija ${os.ip}/${os.cidr}`
-      : 'DHCP (enp3s0)';
-    const sshTxt = os.pkgSsh ? ' · OpenSSH ON' : '';
-    const userTxt = os.username ? ` · usr: ${os.username}` : '';
-    return `SO-Linux 24.04 LTS (${partTxt} · ${netTxt}${sshTxt}${userTxt})`;
+      ? `IP ${os.ip}/${os.cidr}`
+      : 'DHCP';
+    const sshTxt = os.pkgSsh ? ' · SSH' : '';
+    const userTxt = os.username ? ` · ${os.username}` : '';
+    return `SO-Linux 24.04 (${partTxt}${advTags ? ' [' + advTags + ']' : ''} · ${netTxt}${sshTxt}${userTxt})`;
+  }
+
+  /* --------------------------------------------------------------------------
+   * Motor de comandos de la Mini-Terminal post-instalación (Sprint 3)
+   * -------------------------------------------------------------------------- */
+
+  function normalizeShellCmd(raw) {
+    return String(raw || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  function executeTerminalCommand(rawCmd, state) {
+    const os = state.os;
+    const norm = normalizeShellCmd(rawCmd);
+    const isDual = (state.installedRamSlots || []).includes('A2') && (state.installedRamSlots || []).includes('B2');
+    const ipShow = os.netMode === 'static' ? `${os.ip}/${os.cidr}` : '192.168.1.104/24';
+    const gwShow = os.netMode === 'static' ? os.gateway : '192.168.1.1';
+
+    if (!norm) return { matchedKey: null, output: '' };
+    if (norm === 'clear') return { clear: true, matchedKey: null, output: '' };
+
+    if (norm === 'help') {
+      return {
+        matchedKey: null,
+        output: [
+          'Comandos disponibles en SO-Linux 24.04 LTS:',
+          '  lsblk                  - Listar discos físicos, particiones, LVM, LUKS y RAID',
+          '  ip a                   - Mostrar interfaces de red e IP asignada en enp3s0',
+          '  free -h                - Ver memoria RAM DDR5 y área de intercambio (swap)',
+          '  systemctl status ssh   - Comprobar estado del servicio OpenSSH Server',
+          '  lscpu                  - Consultar arquitectura CPU y virtualización VT-x/AMD-V',
+          '  df -h / uname -a / hostnamectl / clear'
+        ].join('\n')
+      };
+    }
+
+    if (norm === 'lsblk' || norm.startsWith('lsblk ')) {
+      const lines = ['NAME                 MAJ:MIN RM   SIZE RO TYPE  MOUNTPOINTS'];
+      if (os.partMode === 'guided') {
+        lines.push('nvme0n1              259:0    0  1000G  0 disk');
+        lines.push('├─nvme0n1p1          259:1    0   512M  0 part  /boot/efi');
+        lines.push('├─nvme0n1p2          259:2    0   995G  0 part  /');
+        lines.push('└─nvme0n1p3          259:3    0     4G  0 part  [SWAP]');
+        lines.push('sda                    8:0    0   500G  0 disk');
+      } else {
+        const nvmeParts = (os.partitions || []).filter((p) => p.disk === 'nvme');
+        const sataParts = (os.partitions || []).filter((p) => p.disk === 'sata');
+        lines.push('nvme0n1              259:0    0  1000G  0 disk');
+        nvmeParts.forEach((pt, idx) => {
+          const br = idx === nvmeParts.length - 1 ? '└─' : '├─';
+          const sz = `${pt.size}${pt.unit === 'MB' ? 'M' : 'G'}`.padStart(6, ' ');
+          const mnt = pt.mount === 'swap' ? '[SWAP]' : pt.mount;
+          if (os.useLvm && (pt.mount === '/' || pt.mount === '/home')) {
+            lines.push(`${br}nvme0n1p${idx + 1}          259:${idx + 1}    0${sz}  0 part`);
+            const lvName = pt.mount === '/' ? 'vg_solinux-lv_root' : 'vg_solinux-lv_home';
+            if (os.useLuks && pt.mount === '/home') {
+              lines.push(`  └─${lvName}   253:1    0${sz}  0 lvm`);
+              lines.push(`    └─crypt_home     253:2    0${sz}  0 crypt /home`);
+            } else {
+              lines.push(`  └─${lvName}   253:0    0${sz}  0 lvm   ${mnt}`);
+            }
+          } else if (os.useLuks && pt.mount === '/home') {
+            lines.push(`${br}nvme0n1p${idx + 1}          259:${idx + 1}    0${sz}  0 part`);
+            lines.push(`  └─crypt_home       253:2    0${sz}  0 crypt /home`);
+          } else {
+            lines.push(`${br}nvme0n1p${idx + 1}          259:${idx + 1}    0${sz}  0 part  ${mnt}`);
+          }
+        });
+        lines.push('sda                    8:0    0   500G  0 disk');
+        sataParts.forEach((pt, idx) => {
+          const br = idx === sataParts.length - 1 ? '└─' : '├─';
+          const sz = `${pt.size}${pt.unit === 'MB' ? 'M' : 'G'}`.padStart(6, ' ');
+          const mnt = pt.mount === 'swap' ? '[SWAP]' : pt.mount;
+          if (os.useLuks && pt.mount === '/home') {
+            lines.push(`${br}sda${idx + 1}                8:${idx + 1}    0${sz}  0 part`);
+            lines.push(`  └─crypt_home       253:2    0${sz}  0 crypt /home`);
+          } else if (os.useLvm && pt.mount === '/home') {
+            lines.push(`${br}sda${idx + 1}                8:${idx + 1}    0${sz}  0 part`);
+            lines.push(`  └─vg_solinux-lv_home 253:1  0${sz}  0 lvm   /home`);
+          } else {
+            lines.push(`${br}sda${idx + 1}                8:${idx + 1}    0${sz}  0 part  ${mnt}`);
+          }
+        });
+        if (os.useRaid1) {
+          lines.push('md0                    9:0    0   100G  0 raid1 /srv/raid1');
+        }
+      }
+      return { matchedKey: 'lsblk', output: lines.join('\n') };
+    }
+
+    if (norm === 'ip a' || norm === 'ip addr' || norm === 'ip address' || norm === 'ifconfig') {
+      return {
+        matchedKey: 'ip a',
+        output: [
+          '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN',
+          '    inet 127.0.0.1/8 scope host lo',
+          '2: enp3s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP',
+          '    link/ether d8:5e:d3:4a:90:21 brd ff:ff:ff:ff:ff:ff',
+          `    inet ${ipShow} scope global ${os.netMode === 'static' ? 'static' : 'dynamic'} enp3s0`,
+          `    default via ${gwShow} dev enp3s0 · DNS ${os.netMode === 'static' ? os.dns : '1.1.1.1'}`
+        ].join('\n')
+      };
+    }
+
+    if (norm === 'free -h' || norm === 'free') {
+      const swapPart = (os.partitions || []).find((p) => p.mount === 'swap');
+      const swapTxt = os.partMode === 'guided' ? '4.0Gi' : swapPart ? `${swapPart.size}${swapPart.unit === 'MB' ? 'Mi' : 'Gi'}` : '0B';
+      return {
+        matchedKey: 'free -h',
+        output: [
+          '               total        used        free      shared  buff/cache   available',
+          `Mem:            31Gi       1.4Gi        28Gi        48Mi       1.6Gi        29Gi  (${isDual ? 'DDR5 Dual Channel' : 'DDR5 Single Channel'})`,
+          `Swap:          ${swapTxt.padStart(5, ' ')}          0B       ${swapTxt.padStart(5, ' ')}`
+        ].join('\n')
+      };
+    }
+
+    if (norm === 'systemctl status ssh' || norm === 'systemctl status sshd' || norm === 'service ssh status') {
+      return {
+        matchedKey: 'systemctl status ssh',
+        output: os.pkgSsh
+          ? [
+              '● ssh.service - OpenBSD Secure Shell server',
+              '     Loaded: loaded (/usr/lib/systemd/system/ssh.service; enabled)',
+              '     Active: active (running) since boot · listening on 0.0.0.0:22',
+              `       Host: ${os.hostname || 'so-linux'} (${ipShow})`
+            ].join('\n')
+          : 'Unit ssh.service could not be found (OpenSSH Server no fue instalado).'
+      };
+    }
+
+    if (norm === 'lscpu') {
+      const iommuTxt = state.uefi && state.uefi.virtIommu ? ' · VT-d/IOMMU: habilitado' : '';
+      return {
+        matchedKey: 'lscpu',
+        output: [
+          'Architecture:            x86_64',
+          'CPU(s):                  16 (8 cores · 2 threads/core)',
+          'Model name:              Desktop Processor 8-Core @ 4.60 GHz',
+          `Virtualization:          VT-x / AMD-V (UEFI enabled)${iommuTxt}`,
+          `KVM module:              ${os.pkgVirt ? 'kvm_intel/kvm_amd cargado' : 'disponible'}`
+        ].join('\n')
+      };
+    }
+
+    if (norm === 'uname -a') {
+      return { matchedKey: null, output: `Linux ${os.hostname || 'so-linux'} 6.8.0-45-generic #45-SOLinux SMP x86_64 GNU/Linux` };
+    }
+    if (norm === 'whoami') {
+      return { matchedKey: null, output: os.username || 'usuario' };
+    }
+    if (norm === 'hostnamectl') {
+      return { matchedKey: null, output: `Static hostname: ${os.hostname || 'so-linux'}\nOperating System: SO-Linux 24.04 LTS\nFirmware: UEFI (Secure Boot ON)` };
+    }
+    if (norm === 'df -h') {
+      return { matchedKey: null, output: 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/nvme0n1p2  120G  6.8G  107G   6% /\n/dev/nvme0n1p1  512M  6.2M  506M   2% /boot/efi' };
+    }
+
+    return {
+      matchedKey: null,
+      output: `bash: ${rawCmd.split(' ')[0]}: orden no reconocida. Escribe "help" para ver los comandos disponibles.`
+    };
   }
 
   /* --------------------------------------------------------------------------
@@ -498,14 +711,18 @@
     }
 
     if (os.activeStep === 'network') {
+      const subTxt = os.targetSubnet
+        ? `Subred asignada para este examen: ${os.targetSubnet.net}/${os.targetSubnet.cidr} (IP, puerta de enlace dentro de esa red y DNS válido).`
+        : 'Nivel ASIR: configura una dirección IPv4 estática válida en red privada (IP, máscara CIDR, puerta de enlace en la misma subred y DNS).';
       const reqText = cfg.requireStaticIp
-        ? 'Nivel ASIR: configura una dirección IPv4 estática válida en red privada (IP, máscara CIDR, puerta de enlace en la misma subred y DNS).'
+        ? subTxt
         : 'Configura la tarjeta Ethernet cableada (enp3s0) mediante DHCP automático o dirección IPv4 manual.';
       return `
         <div class="os-step-head">
           <h2>2. Conexión de Red (Ethernet enp3s0)</h2>
           <p>${reqText}</p>
         </div>
+        ${os.targetSubnet ? `<div class="os-exam-subnet-pill">🌐 <strong>Red asignada (Examen ASIR):</strong> <code>${os.targetSubnet.net}/${os.targetSubnet.cidr}</code> — Usa una IP válida y puerta de enlace dentro de este rango.</div>` : ''}
         ${showGuide ? `<div class="os-guide-banner">💡 <strong>Guía FP Básica:</strong> deja seleccionada la opción <strong>Automático (DHCP)</strong> en la interfaz cableada <code>enp3s0</code> y pulsa <em>Aplicar y continuar</em>.</div>` : ''}
         <div class="os-net-card">
           <div class="os-net-iface">
@@ -744,6 +961,26 @@
                 </tbody>
               </table>
             </div>
+
+            <div class="os-adv-storage">
+              <div class="os-adv-storage-title">
+                <strong>Opciones avanzadas de almacenamiento${cfg.requireLvmOrLuks ? ' (ASIR: obligatorio LVM o cifrado LUKS)' : ' (ampliación técnica)'}</strong>
+              </div>
+              <div class="os-adv-checks">
+                <label class="os-adv-chk">
+                  <input type="checkbox" id="os-chk-lvm"${os.useLvm ? ' checked' : ''} />
+                  <span><strong>LVM</strong> (Volúmenes Lógicos <code>vg_solinux</code>)</span>
+                </label>
+                <label class="os-adv-chk">
+                  <input type="checkbox" id="os-chk-luks"${os.useLuks ? ' checked' : ''} />
+                  <span><strong>LUKS</strong> (Cifrado <code>dm-crypt</code> en <code>/home</code>)</span>
+                </label>
+                <label class="os-adv-chk">
+                  <input type="checkbox" id="os-chk-raid1"${os.useRaid1 ? ' checked' : ''} />
+                  <span><strong>RAID 1</strong> (Espejo software <code>/dev/md0</code> · opcional)</span>
+                </label>
+              </div>
+            </div>
           </div>
         `}
       `;
@@ -791,6 +1028,85 @@
       `;
     }
 
+    // Paso 7A: Pantalla GNU GRUB 2.12 UEFI tras reiniciar
+    if (os.activeStep === 'grub') {
+      return `
+        <div class="os-grub-screen">
+          <div class="os-grub-title">GNU GRUB  version 2.12 (UEFI · Secure Boot Verified)</div>
+          <div class="os-grub-menu">
+            <button type="button" id="os-btn-grub-boot" class="os-grub-entry selected">*SO-Linux 24.04 LTS (kernel 6.8.0-generic · GPT NVMe)</button>
+            <div class="os-grub-entry"> Opciones avanzadas para SO-Linux 24.04 LTS (modo recuperación)</div>
+            <div class="os-grub-entry"> UEFI Firmware Settings</div>
+          </div>
+          <div class="os-grub-foot">
+            <span>Usa el ratón o pulsa Enter sobre <strong>SO-Linux 24.04 LTS</strong> para iniciar el sistema instalado y abrir la terminal de verificación.</span>
+            <button type="button" id="os-btn-grub-go" class="os-btn-primary">Arrancar SO-Linux →</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Paso 7B: Mini-terminal interactiva post-instalación
+    if (os.activeStep === 'terminal') {
+      const reqCmds = cfg.verifyCommands || ['lsblk', 'ip a'];
+      const doneCmds = os.verifiedCmds || [];
+      const allCmdsOk = reqCmds.every((c) => doneCmds.includes(c));
+      const userHost = `${os.username || 'usuario'}@${os.hostname || 'so-linux'}`;
+      const historyHtml = (os.terminalHistory || [])
+        .map((entry) => `
+          <div class="os-term-entry">
+            <div class="os-term-cmd"><span class="os-log-prompt">${escapeHtml(userHost)}:~$</span> ${escapeHtml(entry.cmd)}</div>
+            ${entry.out ? `<pre class="os-term-out">${escapeHtml(entry.out)}</pre>` : ''}
+          </div>
+        `)
+        .join('');
+
+      return `
+        <div class="os-step-head">
+          <h2>7. Verificación Post-Instalación en Terminal (SO-Linux)</h2>
+          <p>El sistema ha arrancado correctamente desde GRUB UEFI. Ejecuta los comandos de comprobación para verificar discos, red y servicios antes de finalizar.</p>
+        </div>
+
+        <div class="os-term-layout">
+          <div class="os-term-window">
+            <div class="os-term-bar">
+              <span>● ● ●</span>
+              <strong>Terminal — ${escapeHtml(userHost)}: ~</strong>
+              <span>bash</span>
+            </div>
+            <div id="os-term-scroll" class="os-term-body">
+              <div class="os-term-welcome">SO-Linux 24.04 LTS (GNU/Linux 6.8.0-generic x86_64) · Escribe <code>help</code> para ayuda.</div>
+              ${historyHtml}
+            </div>
+            <form id="os-term-form" class="os-term-input-row">
+              <span class="os-log-prompt">${escapeHtml(userHost)}:~$</span>
+              <input type="text" id="os-term-input" autocomplete="off" spellcheck="false" placeholder="Escribe un comando (ej. lsblk) y pulsa Enter..." />
+              <button type="submit" class="os-btn-add">Ejecutar</button>
+            </form>
+          </div>
+
+          <div class="os-term-checklist">
+            <strong>Comandos a verificar (${doneCmds.filter((c) => reqCmds.includes(c)).length}/${reqCmds.length})</strong>
+            <ul>
+              ${reqCmds.map((cmd) => {
+                const ok = doneCmds.includes(cmd);
+                return `<li class="${ok ? 'ok' : ''}"><span>${ok ? '✓' : '○'}</span><code>${cmd}</code></li>`;
+              }).join('')}
+            </ul>
+            ${showGuide ? `
+              <div class="os-term-quick">
+                <span>Acceso rápido FP Básica:</span>
+                ${reqCmds.map((cmd) => `<button type="button" class="os-quick-cmd-btn" data-quick-cmd="${cmd}">${cmd}</button>`).join('')}
+              </div>
+            ` : ''}
+            <button type="button" id="os-btn-finish-all" class="os-btn-primary"${allCmdsOk ? '' : ' disabled'}>
+              ${allCmdsOk ? '✓ Finalizar y ver informe →' : 'Completa los comandos'}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
     // Paso 6: Resumen e instalación / Progreso en vivo
     if (os.installing || os.installDone) {
       const logs = (os.installLog || []).map((l) => `<div><span class="os-log-prompt">$</span> ${escapeHtml(l)}</div>`).join('');
@@ -809,10 +1125,10 @@
         ${os.installDone ? `
           <div class="os-finish-banner">
             <div>
-              <strong>✓ Sistema listo para el primer arranque</strong>
-              <span>Retira el medio de instalación USB y reinicia el equipo para verificar el arranque completo y obtener el informe final.</span>
+              <strong>✓ Instalación finalizada en disco</strong>
+              <span>Reinicia el equipo para arrancar desde el gestor GRUB UEFI y comprobar el sistema en la terminal.</span>
             </div>
-            <button type="button" id="os-btn-reboot-finish" class="os-btn-primary">Reiniciar y finalizar →</button>
+            <button type="button" id="os-btn-reboot-grub" class="os-btn-primary">Reiniciar a GRUB UEFI →</button>
           </div>
         ` : ''}
       `;
@@ -851,6 +1167,7 @@
   }
 
   PCSim.OSInstaller = {
+    ASIR_EXAM_SUBNETS,
     createInitialState,
     evaluateCriteria,
     applyAutoComplete,
@@ -875,10 +1192,12 @@
         software: status.softwareOk,
         partitions: status.partitionsOk,
         account: status.accountOk,
-        summary: status.installOk
+        summary: status.installOk,
+        terminal: status.verifyOk
       };
-      const curIdx = STEP_META.findIndex((s) => s.key === os.activeStep);
-      const isLast = os.activeStep === 'summary';
+      const curIdx = STEP_META.findIndex((s) => s.key === (os.activeStep === 'grub' ? 'terminal' : os.activeStep));
+      const hideFooter = os.installing || os.installDone && (os.activeStep === 'summary' || os.activeStep === 'grub' || os.activeStep === 'terminal');
+      const isSummary = os.activeStep === 'summary';
 
       container.innerHTML = `
         <div class="os-desktop">
@@ -898,11 +1217,12 @@
               <div class="os-stepper-title">ASISTENTE DE INSTALACIÓN</div>
               ${STEP_META.map((s) => {
                 const done = stepStatusMap[s.key];
-                const active = os.activeStep === s.key;
+                const active = os.activeStep === s.key || (os.activeStep === 'grub' && s.key === 'terminal');
                 const hinted = state.hintStepId === s.stepId;
+                const locked = s.key === 'terminal' && !os.installDone;
                 return `
-                  <button type="button" class="os-step-nav${active ? ' active' : ''}${done ? ' done' : ''}${hinted ? ' hinted' : ''}" data-os-step="${s.key}"${os.installing ? ' disabled' : ''}>
-                    <span class="os-step-num">${done ? '✓' : s.num}</span>
+                  <button type="button" class="os-step-nav${active ? ' active' : ''}${done ? ' done' : ''}${hinted ? ' hinted' : ''}" data-os-step="${s.key}"${os.installing || locked ? ' disabled' : ''}>
+                    <span class="os-step-num">${done ? '✓' : locked ? '🔒' : s.num}</span>
                     <span class="os-step-lbl">${s.title}</span>
                   </button>
                 `;
@@ -920,11 +1240,11 @@
                 ${renderStepContent(state, status)}
               </div>
 
-              ${!os.installing && !os.installDone ? `
+              ${!hideFooter ? `
                 <div class="os-footer-bar">
                   <button type="button" id="os-btn-prev" class="os-btn-sec"${curIdx <= 0 ? ' disabled' : ''}>← Anterior</button>
                   <span class="os-footer-progress">Paso ${curIdx + 1} de ${STEP_META.length}</span>
-                  ${!isLast ? `<button type="button" id="os-btn-apply-next" class="os-btn-primary">Aplicar y continuar →</button>` : `<span class="os-footer-ready">Revisa el resumen</span>`}
+                  ${!isSummary ? `<button type="button" id="os-btn-apply-next" class="os-btn-primary">Aplicar y continuar →</button>` : `<span class="os-footer-ready">Revisa el resumen</span>`}
                 </div>
               ` : ''}
             </section>
@@ -943,7 +1263,9 @@
       container.querySelectorAll('[data-os-step]').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (os.installing) return;
-          os.activeStep = btn.dataset.osStep;
+          const target = btn.dataset.osStep;
+          if (target === 'terminal' && !os.installDone) return;
+          os.activeStep = (target === 'terminal' && !os.grubBooted) ? 'grub' : target;
           PCSim.Audio.rotate();
           callbacks.onOsChanged();
         });
@@ -1005,6 +1327,9 @@
       bindChk('#os-chk-ssh', 'pkgSsh', 'softwareValidated');
       bindChk('#os-chk-nettools', 'pkgNetTools', 'softwareValidated');
       bindChk('#os-chk-virt', 'pkgVirt', 'softwareValidated');
+      bindChk('#os-chk-lvm', 'useLvm', 'partitionsValidated');
+      bindChk('#os-chk-luks', 'useLuks', 'partitionsValidated');
+      bindChk('#os-chk-raid1', 'useRaid1', 'partitionsValidated');
 
       // Controles Paso 4: Particiones
       container.querySelectorAll('input[name="os-part-mode"]').forEach((rad) => {
@@ -1200,9 +1525,75 @@
         });
       }
 
-      const btnReboot = container.querySelector('#os-btn-reboot-finish');
-      if (btnReboot) {
-        btnReboot.addEventListener('click', () => {
+      const btnRebootGrub = container.querySelector('#os-btn-reboot-grub');
+      if (btnRebootGrub) {
+        btnRebootGrub.addEventListener('click', () => {
+          os.activeStep = 'grub';
+          PCSim.Audio.postBeep();
+          callbacks.onOsChanged();
+        });
+      }
+
+      // Controles Paso 7A: GRUB UEFI
+      const bootFromGrub = () => {
+        os.grubBooted = true;
+        os.activeStep = 'terminal';
+        PCSim.Audio.snap();
+        callbacks.onOsStepSync('SO-Linux 24.04 LTS arrancado desde GRUB UEFI. Ejecuta los comandos de verificación.');
+      };
+      const btnGrubEntry = container.querySelector('#os-btn-grub-boot');
+      const btnGrubGo = container.querySelector('#os-btn-grub-go');
+      if (btnGrubEntry) btnGrubEntry.addEventListener('click', bootFromGrub);
+      if (btnGrubGo) btnGrubGo.addEventListener('click', bootFromGrub);
+
+      // Controles Paso 7B: Mini-terminal interactiva
+      const runShellInput = (rawText) => {
+        const res = executeTerminalCommand(rawText, state);
+        if (res.clear) {
+          os.terminalHistory = [];
+          callbacks.onOsChanged();
+          return;
+        }
+        if (rawText.trim()) {
+          os.terminalHistory.push({ cmd: rawText.trim(), out: res.output });
+        }
+        if (res.matchedKey && !os.verifiedCmds.includes(res.matchedKey)) {
+          os.verifiedCmds.push(res.matchedKey);
+          PCSim.Audio.snap();
+        } else {
+          PCSim.Audio.rotate();
+        }
+        callbacks.onOsStepSync();
+        setTimeout(() => {
+          const sc = document.getElementById('os-term-scroll');
+          if (sc) sc.scrollTop = sc.scrollHeight;
+          const inp = document.getElementById('os-term-input');
+          if (inp) inp.focus();
+        }, 20);
+      };
+
+      const termForm = container.querySelector('#os-term-form');
+      const termInput = container.querySelector('#os-term-input');
+      if (termForm && termInput) {
+        termForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = termInput.value;
+          termInput.value = '';
+          runShellInput(val);
+        });
+      }
+      container.querySelectorAll('[data-quick-cmd]').forEach((btn) => {
+        btn.addEventListener('click', () => runShellInput(btn.dataset.quickCmd));
+      });
+
+      const btnFinishAll = container.querySelector('#os-btn-finish-all');
+      if (btnFinishAll) {
+        btnFinishAll.addEventListener('click', () => {
+          const st = evaluateCriteria(os, state.levelId);
+          if (!st.verifyOk) {
+            callbacks.onOsError('Ejecuta todos los comandos de verificación indicados en la terminal antes de finalizar.', 'os_verify');
+            return;
+          }
           callbacks.onOsComplete();
         });
       }
@@ -1245,7 +1636,7 @@
           os.installing = false;
           os.installDone = true;
           PCSim.Audio.phaseComplete();
-          callbacks.onOsStepSync('¡SO-Linux 24.04 LTS instalado correctamente! Pulsa "Reiniciar y finalizar" para ver el resumen.');
+          callbacks.onOsStepSync('¡SO-Linux 24.04 LTS instalado! Pulsa "Reiniciar a GRUB UEFI →" para arrancar y verificar en terminal.');
         }
       };
 

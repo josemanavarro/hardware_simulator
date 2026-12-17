@@ -30,15 +30,18 @@
     { id: 'usb', label: 'UEFI USB: Pendrive Instalador SO', tag: 'USB' }
   ];
 
-  /** Genera un estado UEFI limpio adaptado a las exigencias del nivel actual. */
-  function createInitialUefiState(levelId) {
+  /** Genera un estado UEFI limpio adaptado a las exigencias del nivel actual y a posibles variaciones de examen. */
+  function createInitialUefiState(levelId, examOverrides = null) {
     const cfg = PCSim.LEVELS[levelId].uefi;
+    const bootOrder = (examOverrides && Array.isArray(examOverrides.uefiBootOrder) && examOverrides.uefiBootOrder.length === 4)
+      ? examOverrides.uefiBootOrder.map((d) => ({ ...d }))
+      : DEFAULT_BOOT_ORDER.map((d) => ({ ...d }));
     return {
       activeTab: 'main',
       dateValue: '2020-01-01',
       timeValue: '00:00',
       clockValidated: false,
-      bootOrder: DEFAULT_BOOT_ORDER.map((d) => ({ ...d })),
+      bootOrder,
       csmEnabled: cfg.requireCsmDisabled ? true : false,
       fastBoot: true,
       secureBoot: false,
@@ -132,6 +135,7 @@
 
   /** API pública del simulador UEFI / BIOS. */
   PCSim.UEFI = {
+    DEFAULT_BOOT_ORDER,
     createInitialState: createInitialUefiState,
     evaluateCriteria,
 

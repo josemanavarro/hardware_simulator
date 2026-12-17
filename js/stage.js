@@ -660,6 +660,61 @@
           [28.6, 8.8], [68.6, 89.4], [68.6, 8.8], [28.6, 89.4]
         ], justDone === 'panel_screws');
       }
+
+      // 8. Capa didáctica de flujo de aire térmico (solo Modo Aprender cuando está activa)
+      if (state.mode === 'learn' && state.showAirflow) {
+        this.renderAirflowOverlay(svgLayer);
+      }
+    },
+
+    /** Dibuja líneas animadas de flujo de aire frío (entrada frontal/PSU) y caliente (extracción trasera/superior). */
+    renderAirflowOverlay(svg) {
+      const defs = svgEl('defs');
+      const makeMarker = (id, fill) => {
+        const m = svgEl('marker', { id, viewBox: '0 0 10 10', refX: 7, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' });
+        m.appendChild(svgEl('path', { d: 'M 0 1 L 10 5 L 0 9 z', fill }));
+        return m;
+      };
+      defs.appendChild(makeMarker('af-cold-arr', '#38bdf8'));
+      defs.appendChild(makeMarker('af-hot-arr', '#fb7185'));
+      svg.appendChild(defs);
+
+      const streams = [
+        // Entrada frontal de aire frío hacia CPU, RAM y GPU
+        { d: 'M 945 190 C 850 190, 770 215, 650 245', cls: 'airflow-cold', marker: 'url(#af-cold-arr)' },
+        { d: 'M 945 315 C 845 315, 760 328, 635 340', cls: 'airflow-cold', marker: 'url(#af-cold-arr)' },
+        { d: 'M 945 440 C 840 442, 745 430, 625 405', cls: 'airflow-cold', marker: 'url(#af-cold-arr)' },
+        // Circuito térmico independiente de la fuente PSU (toma inferior → salida trasera)
+        { d: 'M 475 685 C 475 635, 455 600, 390 595', cls: 'airflow-cold', marker: 'url(#af-cold-arr)' },
+        { d: 'M 380 595 C 330 595, 295 595, 245 595', cls: 'airflow-hot', marker: 'url(#af-hot-arr)' },
+        // Extracción de aire caliente (trasera SYS_FAN y superior)
+        { d: 'M 580 265 C 485 250, 415 235, 265 230', cls: 'airflow-hot', marker: 'url(#af-hot-arr)' },
+        { d: 'M 575 355 C 520 260, 495 160, 470 72', cls: 'airflow-hot', marker: 'url(#af-hot-arr)' },
+        { d: 'M 635 280 C 615 195, 595 130, 585 72', cls: 'airflow-hot', marker: 'url(#af-hot-arr)' }
+      ];
+
+      streams.forEach((s) => {
+        svg.appendChild(svgEl('path', {
+          d: s.d,
+          fill: 'none',
+          class: `airflow-path ${s.cls}`,
+          'marker-end': s.marker
+        }));
+      });
+
+      // Leyenda compacta en esquina superior derecha del lienzo (con margen seguro dentro de 1280px)
+      const leg = svgEl('g');
+      leg.appendChild(svgEl('rect', {
+        x: 840, y: 18, width: 416, height: 34, rx: 8,
+        fill: 'rgba(10, 22, 40, 0.92)', stroke: '#38bdf8', 'stroke-width': 1.5
+      }));
+      const txt = svgEl('text', {
+        x: 1048, y: 39, fill: '#f8fafc',
+        'font-size': 12, 'font-weight': '800', 'font-family': 'Segoe UI, sans-serif', 'text-anchor': 'middle'
+      });
+      txt.textContent = '❄ Entrada frontal/PSU (frío)  ·  🔥 Salida trasera/sup. (caliente)';
+      leg.appendChild(txt);
+      svg.appendChild(leg);
     },
 
     /** Renderiza el panel trasero I/O, cables externos, indicador PSU y botones de encendido (Fase 7). */

@@ -23,6 +23,7 @@
   PCSim.LEARN_DETAILS = {
     psu_unit: {
       category: 'Energía · ATX 3.0 / 3.1',
+      viewer3d: 'psu',
       description: 'La fuente de alimentación (PSU) transforma la corriente alterna (230 V AC) en tensiones continuas estabilizadas (+12 V, +5 V y +3,3 V) con protecciones eléctricas (OCP, OVP, SCP). En equipos modernos se recomiendan modelos modulares con certificación 80 Plus Gold y estándar ATX 3.0/3.1 para soportar picos de consumo de gráficas actuales.',
       examples: ['Corsair RM750e (ATX 3.1, 80+ Gold)', 'Seasonic Focus GX-750', 'be quiet! Pure Power 12 M 850W']
     },
@@ -111,16 +112,19 @@
     },
     cable_atx24: {
       category: 'Alimentación principal',
+      viewer3d: 'connectors',
       description: 'Conector ATX de 24 pines (20+4) que alimenta la placa base, ranuras RAM, M.2 y puertos USB. Lleva una pestaña de bloqueo lateral que debe encajar hasta oír clic; es el conector que mayor firmeza requiere al insertarse.',
       examples: ['Conector ATX 24-pin estándar desde ATX 2.0 hasta ATX 3.1', 'Cables mallados individuales en fuentes modulares']
     },
     cable_eps8: {
       category: 'Alimentación CPU · +12V',
+      viewer3d: 'connectors',
       description: 'Cable EPS de 8 pines (divisible en 4+4) que alimenta exclusivamente la etapa de potencia (VRM) del procesador. ¡Cuidado en taller!: aunque tiene 8 pines como el PCIe de la gráfica, su patillaje es distinto y nunca deben intercambiarse.',
       examples: ['EPS 12V 4+4 pines (rotulado "CPU")', 'Doble EPS 8+8 pines en placas de gama alta']
     },
     cable_pcie8: {
       category: 'Alimentación GPU · +12V',
+      viewer3d: 'connectors',
       description: 'Aporta energía directa adicional (+150 W por cable de 8 pines) a la tarjeta gráfica más allá de los 75 W que entrega la ranura PCIe x16. En GPUs modernas de gama media-alta también se utiliza el nuevo conector compacto 12V-2x6 (16 pines).',
       examples: ['PCIe 6+2 pines (rotulado "PCIe" o "VGA")', 'Conector 12V-2x6 / 12VHPWR en RTX 4070/5070+']
     },

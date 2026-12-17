@@ -6,7 +6,7 @@
  * (`preserve-3d`) con sombreado direccional por cara, texturas SVG generadas
  * dinámicamente en data-URI y control orbital por puntero (ratón/táctil) + zoom.
  *
- * Catálogo de los 7 modelos 3D (`PCSim.Viewer3D.MODELS`):
+ * Catálogo de los 9 modelos 3D (`PCSim.Viewer3D.MODELS`):
  *  - `mobo`: Placa Base ATX (PCB + I/O, VRM, Socket LGA, 4×DDR5, PCIe, Chipset, CMOS, backplate).
  *  - `cpu`: Procesador LGA (sustrato, doble escalón IHS, contactos dorados y SMD traseros).
  *  - `ram`: Memoria RAM DDR5 (PCB, 288 contactos con muesca física, disipador y etiqueta).
@@ -14,6 +14,8 @@
  *  - `gpu`: Tarjeta Gráfica (radiador, heatpipes, shroud, 2 ventiladores, backplate, bracket L).
  *  - `m2`: SSD M.2 NVMe 2280 (PCB, M-Key físico, controlador metálico, DRAM, 2×NAND).
  *  - `ssd`: SSD SATA 2.5" (carcasa aluminio, tornillos Torx, roscas M3, conectores SATA en L).
+ *  - `psu`: Fuente de Alimentación Modular ATX 3.1 (ventilador 3D, rejilla trasera IEC C14 + 0/I, puertos modulares).
+ *  - `connectors`: Comparativa 3D de conectores de potencia (ATX 24p, CPU EPS 4+4, GPU PCIe 6+2 y 12V-2x6).
  *
  * API pública (`window.PCSim.Viewer3D`):
  *  - `MODELS`, `hasModel(modelId)`, `open(modelId, extraMeta)`, `close()`.
@@ -842,7 +844,162 @@
     });
   }
 
-  /* ================= CATÁLOGO DE MODELOS 3D ================= */
+  /* ============================================================
+     8. FUENTE DE ALIMENTACIÓN MODULAR ATX 3.1 (PSU)
+     ============================================================ */
+  function buildPsu3D(root) {
+    const W = 216;
+    const H = 104;
+    const D = 176;
+
+    const frontLabelSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 104">
+      <rect width="216" height="104" fill="#171d26"/>
+      <rect x="10" y="10" width="196" height="84" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+      <rect x="10" y="10" width="7" height="84" fill="#eab308"/>
+      <text x="28" y="34" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="14" font-weight="900">HWSIM RM850e</text>
+      <text x="28" y="50" fill="#facc15" font-family="Consolas, monospace" font-size="10" font-weight="800">850W · 80 PLUS GOLD · ATX 3.1</text>
+      <text x="28" y="68" fill="#94a3b8" font-family="Consolas, monospace" font-size="8.5">+12V: 70.8A (850W) · +5V: 20A · +3.3V: 20A</text>
+      <text x="28" y="82" fill="#38bdf8" font-family="Consolas, monospace" font-size="8">FULL MODULAR · PCIe 5.1 (12V-2x6) · OVP/OCP/SCP</text>
+    </svg>`);
+
+    const rearPanelSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104">
+      <rect width="176" height="104" fill="#131922"/>
+      <g fill="#070b12" stroke="#334155" stroke-width="1">
+        <rect x="10" y="12" width="156" height="36" rx="4"/>
+        <path d="M18 22 H158 M18 30 H158 M18 38 H158 M26 14 V46 M44 14 V46 M62 14 V46 M80 14 V46 M98 14 V46 M116 14 V46 M134 14 V46 M152 14 V46" stroke="#1e293b" stroke-width="1.5"/>
+      </g>
+      <rect x="20" y="56" width="52" height="34" rx="4" fill="#090d14" stroke="#64748b" stroke-width="1.6"/>
+      <path d="M33 61 H59 L66 69 V85 H26 V69 Z" fill="#04070c" stroke="#94a3b8" stroke-width="1.3"/>
+      <rect x="44" y="65" width="4" height="8" fill="#eab308"/>
+      <rect x="33" y="72" width="4" height="8" fill="#eab308"/>
+      <rect x="55" y="72" width="4" height="8" fill="#eab308"/>
+      <rect x="86" y="58" width="24" height="30" rx="3" fill="#0f172a" stroke="#ef4444" stroke-width="1.8"/>
+      <text x="98" y="70" text-anchor="middle" fill="#f8fafc" font-family="Consolas, monospace" font-size="9" font-weight="900">I</text>
+      <text x="98" y="83" text-anchor="middle" fill="#f87171" font-family="Consolas, monospace" font-size="9" font-weight="900">0</text>
+      <text x="142" y="76" text-anchor="middle" fill="#94a3b8" font-family="Consolas, monospace" font-size="8">230V AC</text>
+    </svg>`);
+
+    const modularPanelSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104">
+      <rect width="176" height="104" fill="#131922"/>
+      <rect x="10" y="12" width="66" height="24" rx="3" fill="#070b12" stroke="#38bdf8" stroke-width="1.4"/>
+      <text x="43" y="46" text-anchor="middle" fill="#7dd3fc" font-family="Consolas, monospace" font-size="7.5" font-weight="800">24-PIN ATX</text>
+      <rect x="88" y="12" width="38" height="24" rx="3" fill="#070b12" stroke="#eab308" stroke-width="1.5"/>
+      <text x="107" y="46" text-anchor="middle" fill="#fde047" font-family="Consolas, monospace" font-size="7.2" font-weight="800">12V-2x6</text>
+      <rect x="134" y="12" width="32" height="24" rx="3" fill="#070b12" stroke="#60a5fa" stroke-width="1.4"/>
+      <text x="150" y="46" text-anchor="middle" fill="#93c5fd" font-family="Consolas, monospace" font-size="7" font-weight="800">CPU/PCIe</text>
+      <rect x="10" y="58" width="34" height="22" rx="3" fill="#070b12" stroke="#60a5fa" stroke-width="1.3"/>
+      <rect x="52" y="58" width="34" height="22" rx="3" fill="#070b12" stroke="#60a5fa" stroke-width="1.3"/>
+      <rect x="96" y="58" width="30" height="22" rx="3" fill="#070b12" stroke="#fb923c" stroke-width="1.3"/>
+      <rect x="134" y="58" width="30" height="22" rx="3" fill="#070b12" stroke="#fb923c" stroke-width="1.3"/>
+      <text x="48" y="92" text-anchor="middle" fill="#93c5fd" font-family="Consolas, monospace" font-size="7.2">CPU / PCIe 8-PIN</text>
+      <text x="130" y="92" text-anchor="middle" fill="#fdba74" font-family="Consolas, monospace" font-size="7.2">SATA / PERIPH</text>
+    </svg>`);
+
+    const fanGrillSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 176">
+      <rect width="216" height="176" fill="#131922"/>
+      <circle cx="108" cy="88" r="70" fill="#070b12" stroke="#475569" stroke-width="2.5"/>
+      <circle cx="108" cy="88" r="54" fill="none" stroke="#334155" stroke-width="1.8"/>
+      <circle cx="108" cy="88" r="36" fill="none" stroke="#334155" stroke-width="1.8"/>
+      <circle cx="108" cy="88" r="18" fill="#1e293b" stroke="#64748b" stroke-width="1.8"/>
+      <g stroke="#475569" stroke-width="2"><line x1="38" y1="88" x2="178" y2="88"/><line x1="108" y1="18" x2="108" y2="158"/></g>
+      <circle cx="20" cy="20" r="4" fill="#64748b"/><circle cx="196" cy="20" r="4" fill="#64748b"/>
+      <circle cx="20" cy="156" r="4" fill="#64748b"/><circle cx="196" cy="156" r="4" fill="#64748b"/>
+    </svg>`);
+
+    createBox(root, {
+      x: 0, y: 0, z: 0, w: W, h: H, d: D,
+      color: '#171d26',
+      frontBgImg: frontLabelSvg,
+      backBgImg: frontLabelSvg,
+      leftBgImg: rearPanelSvg,
+      rightBgImg: modularPanelSvg,
+      topColor: '#1b222d',
+      bottomBgImg: fanGrillSvg,
+      borderColor: 'rgba(148,163,184,0.28)'
+    });
+
+    const fanWrap = document.createElement('div');
+    fanWrap.className = 'v3d-part';
+    fanWrap.style.transform = `translate3d(0px, ${H / 2 + 1}px, 0px) rotateX(-90deg)`;
+    createGpuFan(fanWrap, { x: 0, y: 0, z: 0, diameter: 118 });
+    root.appendChild(fanWrap);
+  }
+
+  /* ============================================================
+     9. COMPARATIVA 3D DE CONECTORES DE POTENCIA (ATX / EPS / PCIe / 12V-2x6)
+     ============================================================ */
+  function buildConnectors3D(root) {
+    createBox(root, {
+      x: 0, y: 58, z: 0, w: 300, h: 12, d: 112,
+      color: '#1e293b', topColor: '#0f172a',
+      borderColor: 'rgba(56,189,248,0.35)'
+    });
+
+    const pinGridSvg = (cols, rows, accent, title) => {
+      let cells = '';
+      const cw = 84 / cols;
+      const ch = 46 / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = 8 + c * cw + 1.5;
+          const y = 8 + r * ch + 1.5;
+          cells += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(cw - 3).toFixed(1)}" height="${(ch - 3).toFixed(1)}" rx="1.5" fill="#060a12" stroke="#94a3b8" stroke-width="1"/>`;
+          cells += `<rect x="${(x + (cw - 3) * 0.28).toFixed(1)}" y="${(y + (ch - 3) * 0.28).toFixed(1)}" width="${((cw - 3) * 0.44).toFixed(1)}" height="${((ch - 3) * 0.44).toFixed(1)}" fill="#eab308"/>`;
+        }
+      }
+      return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 68">
+        <rect width="100" height="68" fill="#111827"/>
+        ${cells}
+        <text x="50" y="64" text-anchor="middle" fill="${accent}" font-family="Consolas, monospace" font-size="8.5" font-weight="900">${title}</text>
+      </svg>`);
+    };
+
+    // 1. ATX 24-pin
+    createBox(root, {
+      x: -102, y: -12, z: 0, w: 46, h: 124, d: 34,
+      color: '#111827', frontBgImg: pinGridSvg(2, 6, '#38bdf8', 'ATX 24P'),
+      borderColor: '#38bdf8'
+    });
+    createBox(root, { x: -75, y: -12, z: 0, w: 9, h: 34, d: 18, color: '#0284c7', borderColor: '#7dd3fc' });
+
+    // 2. CPU EPS 4+4
+    createBox(root, {
+      x: -30, y: 12, z: 0, w: 62, h: 50, d: 36,
+      color: '#111827', frontBgImg: pinGridSvg(4, 2, '#facc15', 'CPU EPS 4+4'),
+      borderColor: '#f59e0b'
+    });
+    createBox(root, { x: -30, y: -17, z: 0, w: 22, h: 10, d: 24, color: '#d97706', borderColor: '#fde047' });
+
+    // 3. GPU PCIe 6+2
+    createBox(root, {
+      x: 46, y: 12, z: 0, w: 62, h: 50, d: 36,
+      color: '#111827', frontBgImg: pinGridSvg(4, 2, '#60a5fa', 'GPU PCIe 6+2'),
+      borderColor: '#38bdf8'
+    });
+    createBox(root, { x: 39, y: -17, z: 0, w: 22, h: 10, d: 24, color: '#0ea5e9', borderColor: '#bae6fd' });
+
+    // 4. 12V-2x6 (16-pin moderno 600W)
+    createBox(root, {
+      x: 114, y: 18, z: 0, w: 50, h: 38, d: 34,
+      color: '#111827', frontBgImg: pinGridSvg(6, 2, '#4ade80', '12V-2x6'),
+      borderColor: '#22c55e'
+    });
+    createBox(root, { x: 114, y: -4, z: 0, w: 18, h: 8, d: 20, color: '#16a34a', borderColor: '#86efac' });
+    createBox(root, { x: 114, y: 40, z: 4, w: 26, h: 8, d: 18, color: '#0f172a', borderColor: '#4ade80' });
+
+    createPlane(root, {
+      x: 0, y: 58, z: 57, w: 294, h: 12,
+      bg: '#0f172a',
+      html: `<div style="display:flex;justify-content:space-around;width:100%;font-family:Consolas,monospace;font-size:8.5px;font-weight:800;color:#e2e8f0">
+        <span style="color:#7dd3fc">ATX 24-PIN</span>
+        <span style="color:#fde047">EPS 4+4 (CPU)</span>
+        <span style="color:#93c5fd">PCIe 6+2 (GPU)</span>
+        <span style="color:#86efac">12V-2x6 (600W)</span>
+      </div>`
+    });
+  }
+
+  /* ================= CATÁLOGO DE MODELOS 3D (9 COMPONENTES) ================= */
   const MODELS = {
     mobo: {
       id: 'mobo',
@@ -934,6 +1091,32 @@
         edge: 'Canto inferior: Conectores SATA Alimentación (15p) y Datos (7p) con guía física en forma de "L"'
       },
       build: buildSsd3D
+    },
+    psu: {
+      id: 'psu',
+      title: 'Fuente de Alimentación Modular ATX 3.1 — Maqueta 3D Interactiva',
+      subtitle: 'Gira la fuente 360° para inspeccionar el ventilador inferior, la rejilla trasera con toma IEC C14 + interruptor 0/I y el panel de conectores modulares.',
+      defaultRot: { x: -22, y: 34 },
+      edgeRot: { x: -10, y: -88 },
+      sideLabels: {
+        front: 'Lateral visible: Etiqueta técnica 850W · 80 Plus Gold · ATX 3.1 y distribución de raíles +12V/+5V/+3,3V',
+        back: 'Lateral interior: Chasis metálico negro mate y especificación de protecciones eléctricas',
+        edge: 'Paneles laterales: Izquierda (toma IEC C14 + interruptor 0/I + rejilla) · Derecha (puertos modulares 24P, CPU/PCIe, 12V-2x6 y SATA)'
+      },
+      build: buildPsu3D
+    },
+    connectors: {
+      id: 'connectors',
+      title: 'Conectores de Potencia (ATX 24p · EPS 4+4 · PCIe 6+2 · 12V-2x6) — 3D',
+      subtitle: 'Compara en 3D la forma, tamaño y posición de los clips de los conectores eléctricos principales para no confundir nunca CPU EPS con GPU PCIe.',
+      defaultRot: { x: -18, y: 22 },
+      edgeRot: { x: -58, y: 0 },
+      sideLabels: {
+        front: 'Cara frontal de acople: cavidades con contactos dorados (ATX 24p, EPS 4+4, PCIe 6+2 y 12V-2x6)',
+        back: 'Cara trasera: salida de mazos de cables y cuerpos plásticos moldeados',
+        edge: 'Vista superior/lateral: observa la posición de los clips de seguridad (lateral en ATX, centrado en EPS, desplazado sobre 6p en PCIe)'
+      },
+      build: buildConnectors3D
     }
   };
 

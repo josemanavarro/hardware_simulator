@@ -1719,7 +1719,8 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 12px 16px;
   border-top: 1px solid #e2e8f0;
   padding-top: 16px;
 }
@@ -4965,8 +4966,15 @@ html, body {
 
 .os-part-builder {
   display: grid;
-  grid-template-columns: minmax(140px, 1.4fr) 74px 66px minmax(108px, 1fr) minmax(92px, 0.9fr) auto;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1.35fr) 68px 60px minmax(0, 1fr) minmax(0, 0.85fr) auto;
+  gap: 5px;
+  align-items: center;
+}
+
+@media (max-width: 1180px) {
+  .os-part-builder {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .os-part-builder select,
@@ -5217,6 +5225,798 @@ html, body {
   .os-radio-row.three,
   .os-form-grid,
   .os-part-builder {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ================= SPRINT 1: REANUDAR SESIÓN, MODO PIZARRA Y FICHA IMPRIMIBLE ================= */
+.resume-session-banner {
+  margin-top: 12px;
+  background: #f0fdf4;
+  border: 1.5px solid #4ade80;
+  border-left: 5px solid #16a34a;
+  border-radius: 10px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.resume-session-banner.hidden {
+  display: none;
+}
+
+.resume-session-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.resume-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.resume-session-info strong {
+  display: block;
+  font-size: 13px;
+  color: #14532d;
+}
+
+.resume-session-info span {
+  font-size: 12px;
+  color: #166534;
+}
+
+.resume-session-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-resume-ok {
+  border: none;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+
+.btn-resume-ok:hover { filter: brightness(1.08); }
+
+.btn-resume-discard {
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+
+.btn-resume-discard:hover { background: #f1f5f9; }
+
+.cguide-print-btn {
+  border: 1.5px solid #0369a1;
+  background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
+  color: #0c4a6e;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cguide-print-btn:hover { filter: brightness(0.96); }
+
+.board-bar-btn.active {
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%) !important;
+  color: #1e293b !important;
+  border-color: #ca8a04 !important;
+  font-weight: 900;
+}
+
+/* MODO PIZARRA DIGITAL / PROYECTOR: mayor contraste, botones amplios y tipografía legible */
+body.board-mode .acc-trigger {
+  font-size: 13px;
+  padding: 10px 12px;
+}
+
+body.board-mode .acc-checklist li,
+body.board-mode .acc-scroll p,
+body.board-mode .acc-scroll li {
+  font-size: 13px;
+  line-height: 1.48;
+}
+
+body.board-mode .stage-step-hint,
+body.board-mode .stage-view-badge,
+body.board-mode .hud-btn {
+  font-size: 13px;
+}
+
+body.board-mode .hud-btn {
+  padding: 5px 12px;
+  border-width: 2px;
+}
+
+body.board-mode .part-card {
+  width: 128px;
+  border-width: 2.5px;
+}
+
+body.board-mode .part-card-label {
+  font-size: 12px;
+  color: #0f172a;
+}
+
+body.board-mode .hotspot.guide-full {
+  border-width: 3.5px;
+  box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.35);
+}
+
+body.board-mode .hotspot-label {
+  font-size: 13px;
+  padding: 4px 11px;
+  border-width: 2px;
+}
+
+body.board-mode .learn-part-card {
+  width: 282px;
+  border-width: 2px;
+}
+
+body.board-mode .lpc-desc,
+body.board-mode .os-step-head p,
+body.board-mode .os-field,
+body.board-mode .os-field input,
+body.board-mode .os-field select {
+  font-size: 13.5px;
+}
+
+body.board-mode .feedback-toast {
+  font-size: 14.5px;
+  padding: 11px 18px;
+}
+
+/* IMPRESIÓN LIMPIA A4 DE LA GUÍA DE CONECTORES Y VOLTAJES */
+@media print {
+  body.printing-connectors-guide {
+    background: #ffffff !important;
+    overflow: visible !important;
+    height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.printing-connectors-guide > *:not(#connectors-guide-modal) {
+    display: none !important;
+  }
+
+  body.printing-connectors-guide #connectors-guide-modal {
+    position: static !important;
+    display: block !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+
+  body.printing-connectors-guide .cguide-card {
+    width: 100% !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+
+  body.printing-connectors-guide .cguide-body {
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 10px 0 !important;
+  }
+
+  body.printing-connectors-guide .dialog-close,
+  body.printing-connectors-guide .cguide-toolbar {
+    display: none !important;
+  }
+
+  body.printing-connectors-guide .cguide-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 10px !important;
+  }
+
+  body.printing-connectors-guide .cguide-item,
+  body.printing-connectors-guide .cguide-rails-box {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
+
+/* ================= SPRINT 3: SUBRED ASIR, LVM/LUKS/RAID, GRUB UEFI Y TERMINAL ================= */
+.os-exam-subnet-pill {
+  background: #fef3c7;
+  border: 1.5px solid #f59e0b;
+  border-left: 4px solid #b45309;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: #78350f;
+}
+
+.os-adv-storage {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.os-adv-storage-title {
+  font-size: 11px;
+  color: #0f2944;
+}
+
+.os-adv-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.os-adv-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #1e293b;
+  cursor: pointer;
+}
+
+/* Pantalla GNU GRUB 2.12 UEFI */
+.os-grub-screen {
+  background: #06090f;
+  color: #e2e8f0;
+  font-family: Consolas, 'Courier New', monospace;
+  border: 2px solid #475569;
+  border-radius: 10px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 290px;
+  justify-content: space-between;
+}
+
+.os-grub-title {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.os-grub-menu {
+  border: 2px double #94a3b8;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 130px;
+}
+
+.os-grub-entry {
+  font-family: inherit;
+  font-size: 12.5px;
+  padding: 6px 10px;
+  color: #cbd5e1;
+  text-align: left;
+  border: none;
+  background: transparent;
+}
+
+.os-grub-entry.selected {
+  background: #e2e8f0;
+  color: #06090f;
+  font-weight: 900;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.os-grub-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+  color: #94a3b8;
+  flex-wrap: wrap;
+}
+
+/* Mini-terminal post-instalación SO-Linux */
+.os-term-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 10px;
+  min-height: 250px;
+}
+
+.os-term-window {
+  background: #0a1019;
+  border: 1.5px solid #334155;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 245px;
+  max-height: 310px;
+}
+
+.os-term-bar {
+  background: #1e293b;
+  color: #cbd5e1;
+  padding: 6px 11px;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #334155;
+}
+
+.os-term-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11.5px;
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.os-term-welcome {
+  color: #7dd3fc;
+  font-size: 11px;
+}
+
+.os-term-cmd {
+  color: #f8fafc;
+  font-weight: 700;
+}
+
+.os-term-out {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #bae6fd;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.42;
+}
+
+.os-term-input-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  background: #0f172a;
+  border-top: 1px solid #334155;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11.5px;
+}
+
+.os-term-input-row input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.os-term-checklist {
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 12px;
+  color: #0f2944;
+}
+
+.os-term-checklist ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.os-term-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  font-size: 11.5px;
+}
+
+.os-term-checklist li.ok {
+  background: #dcfce7;
+  color: #166534;
+  font-weight: 800;
+}
+
+.os-term-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 10.5px;
+  color: #475569;
+}
+
+.os-term-quick span {
+  width: 100%;
+  font-weight: 700;
+}
+
+.os-quick-cmd-btn {
+  border: 1px solid #0284c7;
+  background: #e0f2fe;
+  color: #0369a1;
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.os-quick-cmd-btn:hover { background: #bae6fd; }
+
+.os-term-checklist .os-btn-primary:disabled {
+  background: #94a3b8;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1180px) {
+  .os-term-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .os-term-checklist ul {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+/* ================= SPRINT 4: FLUJO DE AIRE TÉRMICO Y RETO DE COMPATIBILIDAD ================= */
+.btn-compat-cisco {
+  background: linear-gradient(180deg, #6d28d9 0%, #4c1d95 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 9px;
+  padding: 11px 16px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(76, 29, 149, 0.28);
+  white-space: nowrap;
+}
+
+.btn-compat-cisco:hover { filter: brightness(1.08); }
+
+.hud-btn.compat-btn {
+  background: linear-gradient(180deg, #ede9fe 0%, #ddd6fe 100%);
+  color: #4c1d95;
+  border-color: #8b5cf6;
+  font-weight: 800;
+}
+
+.hud-btn.airflow-btn {
+  background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
+  color: #0c4a6e;
+  border-color: #0284c7;
+  font-weight: 800;
+}
+
+.hud-btn.airflow-btn.active {
+  background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  border-color: #7dd3fc;
+}
+
+/* Líneas animadas de flujo de aire en el lienzo SVG */
+.airflow-path {
+  stroke-width: 6.5;
+  stroke-linecap: round;
+  stroke-dasharray: 22 14;
+  animation: airflowFlow 1.15s linear infinite;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+}
+
+.airflow-path.airflow-cold {
+  stroke: #38bdf8;
+}
+
+.airflow-path.airflow-hot {
+  stroke: #fb7185;
+}
+
+@keyframes airflowFlow {
+  from { stroke-dashoffset: 36; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* Modal Reto de Compatibilidad Hardware (#compat-modal) */
+.compat-card {
+  width: min(860px, 100%);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.compat-header {
+  background: linear-gradient(135deg, #3b0764 0%, #5b21b6 55%, #1e3a5f 100%);
+  flex-shrink: 0;
+}
+
+.compat-body {
+  padding: 16px 18px 18px;
+  background: #f8fafc;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.compat-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.compat-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.compat-tab {
+  min-width: 38px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.compat-tab.active {
+  background: #5b21b6;
+  border-color: #5b21b6;
+  color: #ffffff;
+}
+
+.compat-tab.done:not(.active) {
+  background: #dcfce7;
+  border-color: #4ade80;
+  color: #166534;
+}
+
+.compat-score {
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.compat-complete-banner {
+  background: #f0fdf4;
+  border: 1.5px solid #22c55e;
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: #14532d;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+}
+
+.compat-case-head h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #0f2944;
+}
+
+.compat-case-head p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.compat-step1 h4,
+.compat-step2 h4 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: #1e3a5f;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.compat-parts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+
+.compat-part-btn {
+  text-align: left;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.compat-part-btn:hover:not(:disabled) {
+  border-color: #7c3aed;
+  background: #faf5ff;
+}
+
+.compat-part-btn.selected {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+
+.compat-part-btn.is-wrong {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.compat-part-btn.is-faulty {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.compat-part-role {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.compat-part-btn strong {
+  font-size: 12.5px;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.compat-part-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #5b21b6;
+}
+
+.compat-options {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.compat-opt-btn {
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.compat-opt-btn:hover:not(:disabled) {
+  border-color: #0284c7;
+  background: #f0f9ff;
+}
+
+.compat-opt-btn.ok {
+  border-color: #16a34a;
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.compat-opt-btn.wrong {
+  border-color: #ef4444;
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+
+.compat-feedback {
+  border-radius: 9px;
+  padding: 10px 13px;
+  font-size: 12.5px;
+  line-height: 1.42;
+}
+
+.compat-feedback.ok {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  color: #14532d;
+}
+
+.compat-feedback.err {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+.compat-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+}
+
+@media (max-width: 1220px) {
+  .stage-hud-top {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .stage-actions-top {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .hud-btn {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+}
+
+@media (max-width: 680px) {
+  .compat-parts-grid {
     grid-template-columns: 1fr;
   }
 }

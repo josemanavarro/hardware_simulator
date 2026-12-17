@@ -98,7 +98,7 @@
           title: 'Instalación guiada de SO-Linux (idioma, red DHCP, disco NVMe, software y cuenta)',
           weight: 15,
           phases: ['os_install'],
-          steps: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install']
+          steps: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install', 'os_verify']
         }
       ]
     },
@@ -171,7 +171,7 @@
           title: 'Instalación de SO-Linux: particionado manual GPT (EFI, /, swap), red y cuenta',
           weight: 15,
           phases: ['os_install'],
-          steps: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install']
+          steps: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install', 'os_verify']
         }
       ]
     },
@@ -237,7 +237,7 @@
           title: 'Implantación de SO-Linux: GPT avanzado (/home), IPv4 estática, OpenSSH y clave',
           weight: 15,
           phases: ['os_install'],
-          steps: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install']
+          steps: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install', 'os_verify']
         },
         {
           code: 'RA5.c/f',

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<!--
+  ============================================================================
+  verificador.html — Verificador Docente Offline de Códigos HWSIM
+  ============================================================================
+  Herramienta 100 % estática y offline para el profesorado de FP Básica, SMR y
+  ASIR. Reutiliza `js/pdf-report.js` (`PCSim.PdfReport.verifyToken` y
+  `computeVerificationCode`) para validar si un informe PDF o CSV entregado en
+  Moodle conserva intacta su firma criptográfica determinista (`HWSIM-...`).
+  ============================================================================
+-->
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verificador Docente HWSIM — Hardware Simulator</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo-retro-pc.svg" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(180deg, #0f2944 0%, #163a5f 240px, #e8eef5 240px, #e8eef5 100%);
+      color: #1e293b;
+      min-height: 100vh;
+      padding: 24px 16px 40px;
+    }
+    .wrap {
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      color: #ffffff;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand img { width: 42px; height: 42px; }
+    .brand h1 { margin: 0; font-size: 20px; }
+    .brand p { margin: 2px 0 0; font-size: 12.5px; color: #bae6fd; }
+    .back-link {
+      text-decoration: none;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .back-link:hover { background: rgba(255, 255, 255, 0.24); }
+    .card {
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 13px;
+      box-shadow: 0 12px 30px rgba(15, 29, 48, 0.12);
+      overflow: hidden;
+    }
+    .tabs {
+      display: flex;
+      background: #f1f5f9;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .tab-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 13px 16px;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #475569;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active {
+      background: #ffffff;
+      color: #0f3963;
+      border-bottom-color: #0284c7;
+    }
+    .panel {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel.hidden { display: none; }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #1e3a5f;
+    }
+    textarea, input, select {
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 12.5px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      color: #0f172a;
+      background: #f8fafc;
+    }
+    textarea { min-height: 92px; resize: vertical; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px 14px;
+    }
+    .full { grid-column: 1 / -1; }
+    .actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .btn-primary {
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #1d69a8 0%, #0f3f6e 100%);
+      color: #ffffff;
+      font-size: 13.5px;
+      font-weight: 800;
+      padding: 10px 20px;
+      cursor: pointer;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .file-lbl {
+      display: inline-flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1.5px dashed #0284c7;
+      background: #f0f9ff;
+      color: #0369a1;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    .file-lbl input { display: none; }
+    .result {
+      border-radius: 11px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .result.hidden { display: none; }
+    .result.ok {
+      background: #f0fdf4;
+      border: 2px solid #22c55e;
+      color: #14532d;
+    }
+    .result.fail {
+      background: #fef2f2;
+      border: 2px solid #ef4444;
+      color: #7f1d1d;
+    }
+    .result h2 { margin: 0; font-size: 16px; }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .meta-box {
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      border-radius: 7px;
+      padding: 7px 10px;
+    }
+    .meta-box span { display: block; font-size: 10.5px; color: #64748b; text-transform: uppercase; font-weight: 700; }
+    .meta-box strong { color: #0f172a; }
+    .ce-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ce-chip {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: Consolas, monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #0f2944;
+    }
+    @media (max-width: 640px) {
+      .grid { grid-template-columns: 1fr; }
+      .top { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <img src="assets/logo-retro-pc.svg" alt="Hardware Simulator" />
+        <div>
+          <h1>Verificador Docente de Informes HWSIM</h1>
+          <p>Comprobación 100 % offline de autenticidad para entregas de Moodle / Séneca</p>
+        </div>
+      </div>
+      <a href="index.html" class="back-link">← Volver al Simulador</a>
+    </header>
+
+    <div class="card">
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="token">1. Verificación rápida (Token / CSV)</button>
+        <button type="button" class="tab-btn" data-tab="manual">2. Comprobación manual desde PDF</button>
+      </div>
+
+      <!-- Pestaña 1: Pegar cadena HWSIM1|... o cargar archivo CSV -->
+      <section id="panel-token" class="panel">
+        <label>
+          Pega aquí la cadena <code>HWSIM1|...</code> (copiada con "Copiar CE" o desde el CSV del alumno/a):
+          <textarea id="in-token" placeholder="Ejemplo: HWSIM1|Laura García|1º SMR A|smr|0221|9.45|1|0|09:12|RA1.c/f:10.00,...|2026-12-17T12:00:00.000Z|HWSIM-XXXX-XXXX-XXXX"></textarea>
+        </label>
+        <div class="actions">
+          <label class="file-lbl">
+            📂 Cargar archivo .CSV del alumno
+            <input type="file" id="in-csv-file" accept=".csv,text/csv,text/plain" />
+          </label>
+          <button type="button" id="btn-verify-token" class="btn-primary">✓ Verificar autenticidad</button>
+        </div>
+      </section>
+
+      <!-- Pestaña 2: Comprobación manual leyendo campos del PDF -->
+      <section id="panel-manual" class="panel hidden">
+        <div class="grid">
+          <label>Nombre y apellidos (exacto del PDF)<input type="text" id="m-name" placeholder="Laura García Martínez" /></label>
+          <label>Grupo (vacío si no indicó grupo)<input type="text" id="m-group" placeholder="1º SMR A" /></label>
+          <label>Nivel formativo
+            <select id="m-level">
+              <option value="fpb">FP Básica (fpb · Mód. 3029)</option>
+              <option value="smr" selected>SMR (smr · Mód. 0221)</option>
+              <option value="asir">ASIR (asir · Mód. 0371)</option>
+            </select>
+          </label>
+          <label>Código de módulo<input type="text" id="m-module" value="0221" /></label>
+          <label>Nota global (con punto, ej. 9.45)<input type="text" id="m-score" placeholder="9.45" /></label>
+          <label>Duración (MM:SS)<input type="text" id="m-dur" placeholder="09:12" /></label>
+          <label>Errores totales<input type="number" id="m-err" value="0" min="0" /></label>
+          <label>Pistas solicitadas<input type="number" id="m-hints" value="0" min="0" /></label>
+          <label class="full">Notas por CE (<code>CODIGO:NOTA</code> separadas por coma, ej. <code>RA1.c/f:10.00,RA1.g/j:10.00,...</code>)<input type="text" id="m-ces" /></label>
+          <label>Marca temporal ISO (pie del PDF)<input type="text" id="m-iso" placeholder="2026-12-17T12:00:00.000Z" /></label>
+          <label>Código HWSIM del PDF<input type="text" id="m-code" placeholder="HWSIM-XXXX-XXXX-XXXX" /></label>
+        </div>
+        <div class="actions">
+          <span></span>
+          <button type="button" id="btn-verify-manual" class="btn-primary">✓ Comprobar código HWSIM</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="verify-result" class="result hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="js/pdf-report.js?v=8"></script>
+  <script>
+    (function () {
+      const resBox = document.getElementById('verify-result');
+      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+      function showResult(res) {
+        resBox.classList.remove('hidden', 'ok', 'fail');
+        if (res.error) {
+          resBox.classList.add('fail');
+          resBox.innerHTML = `<h2>✕ No se pudo verificar</h2><p style="margin:0">${esc(res.error)}</p>`;
+          return;
+        }
+        const p = res.parsed;
+        resBox.classList.add(res.valid ? 'ok' : 'fail');
+        const ceHtml = (p.criteriaResults || [])
+          .map((c) => `<span class="ce-chip">${esc(c.code)}: ${Number(c.score).toFixed(2).replace('.', ',')}</span>`)
+          .join('');
+        resBox.innerHTML = `
+          <h2>${res.valid ? '✓ INFORME AUTÉNTICO — Firma HWSIM verificada sin alteraciones' : '✕ ALERTA: FIRMA NO VÁLIDA — Los datos no coinciden con el código HWSIM'}</h2>
+          <div class="meta-grid">
+            <div class="meta-box"><span>Alumno/a</span><strong>${esc(p.studentName) || '—'}</strong></div>
+            <div class="meta-box"><span>Grupo / Nivel</span><strong>${p.studentGroup ? esc(p.studentGroup) + ' · ' : ''}${esc((p.levelId || '').toUpperCase())} (Mód. ${esc(p.moduleCode)})</strong></div>
+            <div class="meta-box"><span>Nota global</span><strong>${Number(p.score).toFixed(2).replace('.', ',')} / 10</strong></div>
+            <div class="meta-box"><span>Tiempo · Err · Pistas</span><strong>${esc(p.durationText)} · ${Number(p.mistakes || 0)} err · ${Number(p.hintsUsed || 0)} pistas</strong></div>
+            <div class="meta-box"><span>Código recibido</span><strong>${esc(res.providedCode)}</strong></div>
+            <div class="meta-box"><span>Código recalculado</span><strong>${esc(res.expectedCode)}</strong></div>
+          </div>
+          ${ceHtml ? `<div><strong style="font-size:12px">Desglose por Criterios de Evaluación:</strong><div class="ce-chips" style="margin-top:6px">${ceHtml}</div></div>` : ''}
+        `;
+      }
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          const t = btn.dataset.tab;
+          document.getElementById('panel-token').classList.toggle('hidden', t !== 'token');
+          document.getElementById('panel-manual').classList.toggle('hidden', t !== 'manual');
+        });
+      });
+
+      document.getElementById('m-level').addEventListener('change', (e) => {
+        const modMap = { fpb: '3029', smr: '0221', asir: '0371' };
+        document.getElementById('m-module').value = modMap[e.target.value] || '';
+      });
+
+      document.getElementById('btn-verify-token').addEventListener('click', () => {
+        const raw = document.getElementById('in-token').value;
+        showResult(window.PCSim.PdfReport.verifyToken(raw));
+      });
+
+      document.getElementById('in-csv-file').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = String(reader.result || '');
+          const match = /HWSIM1\|[^\r\n";]+/.exec(text);
+          document.getElementById('in-token').value = match ? match[0] : text.slice(0, 500);
+          showResult(window.PCSim.PdfReport.verifyToken(text));
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
+      document.getElementById('btn-verify-manual').addEventListener('click', () => {
+        const token = [
+          'HWSIM1',
+          document.getElementById('m-name').value.trim(),
+          document.getElementById('m-group').value.trim(),
+          document.getElementById('m-level').value,
+          document.getElementById('m-module').value.trim(),
+          Number(document.getElementById('m-score').value.replace(',', '.')).toFixed(2),
+          String(Number(document.getElementById('m-err').value || 0)),
+          String(Number(document.getElementById('m-hints').value || 0)),
+          document.getElementById('m-dur').value.trim(),
+          document.getElementById('m-ces').value.trim(),
+          document.getElementById('m-iso').value.trim(),
+          document.getElementById('m-code').value.trim().toUpperCase()
+        ].join('|');
+        showResult(window.PCSim.PdfReport.verifyToken(token));
+      });
+    })();
+  </script>
+</body>
+</html>
