@@ -431,6 +431,73 @@
         correct: 1,
         explain: 'Las extensiones de virtualización asistida por hardware (VT-x en Intel, AMD-V/SVM en AMD) habilitan los hipervisores modernos.'
       }
+    },
+    {
+      id: 'exp_server_mobo',
+      viewer3d: 'server_mobo',
+      examples: ['Formato SSI-EEB (305 × 330 mm)', 'Dual-Socket Xeon Scalable / AMD EPYC', 'Chip BMC ASPEED AST2600 (iDRAC/iLO/IPMI)'],
+      title: 'Placa Base Servidor Dual-Socket SSI-EEB',
+      shortTitle: 'Placa Servidor 2U',
+      category: 'Servidor Rack 2U',
+      thumb: 'assets/parts/server_mobo.png',
+      stageImg: 'assets/stages/stage_server_mobo.jpg',
+      isFullScene: true,
+      summary: 'Placa base profesional de gran formato (SSI-EEB) para servidores Rack 2U. Integra doble zócalo de CPU, 16 bancos DDR5 ECC RDIMM (arquitectura NUMA), doble alimentación EPS, 3 ranuras PCIe x16 para risers y controlador de gestión fuera de banda BMC/IPMI.',
+      specs: [
+        ['Formato y capas', 'SSI-EEB / E-ATX · PCB multicapa de 12 capas'],
+        ['Procesadores', '2× Sockets LGA de servidor (Dual-Socket SMP/NUMA)'],
+        ['Memoria RAM', '16× DIMM DDR5 ECC RDIMM (corrección de errores)'],
+        ['Gestión remota', 'Chip BMC dedicado + puerto RJ-45 IPMI / Redfish']
+      ],
+      tips: [
+        'Al montar dos CPUs, reparte los módulos DDR5 ECC simétricamente entre las ranuras azules de CPU 1 y CPU 2 para equilibrar los nodos NUMA.',
+        'El puerto dedicado BMC/IPMI permite encender el servidor, ver la consola KVM y montar ISOs por red incluso con el equipo apagado.'
+      ],
+      hotspots: [
+        { num: 1, x: 39.2, y: 39.9, title: 'Socket LGA CPU 1 (Nodo NUMA 0)', desc: 'Primer zócalo de servidor con bastidor de instalación (carrier) para proteger los pines LGA.' },
+        { num: 2, x: 63.9, y: 39.9, title: 'Socket LGA CPU 2 (Nodo NUMA 1)', desc: 'Segundo zócalo simétrico; interconectado con CPU 1 mediante bus UPI / Infinity Fabric.' },
+        { num: 3, x: 53.3, y: 38.0, title: '16 Ranuras DDR5 ECC RDIMM', desc: 'Bancos azul/negro para memoria registrada con corrección de errores; puebla primero las ranuras azules de cada CPU.' },
+        { num: 4, x: 40.5, y: 69.0, title: 'Ranuras M.2 NVMe y 3× PCIe x16', desc: 'M.2 dedicado al arranque/hipervisor y 3× PCIe x16 para tarjetas Riser horizontales (RAID y Dual 10GbE).' },
+        { num: 5, x: 58.5, y: 74.5, title: 'Chip BMC dedicado y Pila CMOS', desc: 'Microcontrolador independiente (ASPEED) que gestiona sensores, ventiladores N+1 y consola remota IPMI.' }
+      ],
+      quiz: {
+        q: 'En un servidor Dual-Socket con 2 módulos DDR5 ECC, ¿cómo deben repartirse para optimizar el rendimiento NUMA?',
+        options: ['Los dos módulos en el mismo socket CPU 1', 'Uno en el canal primario azul de CPU 1 y otro en el de CPU 2', 'Solo en las ranuras negras junto a los PCIe'],
+        correct: 1,
+        explain: 'Cada CPU gestiona su propio controlador de memoria (nodo NUMA); repartir los módulos simétricamente entre CPU 1 y CPU 2 equilibra el ancho de banda y minimiza la latencia.'
+      }
+    },
+    {
+      id: 'exp_server_psu',
+      viewer3d: 'server_psu',
+      examples: ['CRPS 800 W / 1100 W 80 Plus Platinum', 'Redundancia activa 1+1 (PDU A + PDU B)', 'Sustitución Hot-Swap sin corte de servicio'],
+      title: 'Fuente Redundante Hot-Swap CRPS 800 W (2U)',
+      shortTitle: 'PSU Servidor 1+1',
+      category: 'Servidor Rack 2U',
+      thumb: 'assets/parts/server_psu_redundant.png',
+      stageImg: 'assets/parts/server_psu_redundant.png',
+      summary: 'Módulo de alimentación estrecho estándar CRPS para servidores en rack. Se inserta por la parte trasera directamente en la placa distribuidora (PDB) sin cables manuales y trabaja en pareja 1+1 para tolerar fallos eléctricos sin apagar el servidor.',
+      specs: [
+        ['Formato', 'CRPS (Common Redundant Power Supply) deslizante 2U'],
+        ['Potencia y eficiencia', '800 W · 80 Plus Platinum (>92 %) · +12 V (66,7 A)'],
+        ['Conexión interna', 'Peine dorado Blind-Mate + telemetría PMBus hacia BMC'],
+        ['Redundancia CPD', '1+1 Hot-Swap: conectar PSU 1 a PDU A y PSU 2 a PDU B']
+      ],
+      tips: [
+        'Para lograr redundancia eléctrica real en un armario rack, cada fuente debe conectarse a una regleta PDU independiente (respaldada por fases/SAI distintos).',
+        'La pestaña naranja y el asa metálica permiten extraer y sustituir una fuente averiada en caliente (Hot-Swap) mientras la otra sostiene el 100 % de la carga.'
+      ],
+      hotspots: [
+        { num: 1, x: 10, y: 50, title: 'Peine dorado Blind-Mate + PMBus', desc: 'Conector de tarjeta de alta corriente que encaja directamente en el PDB interno e informa al BMC del consumo en vatios y estado.' },
+        { num: 2, x: 48, y: 50, title: 'Chasis estrecho CRPS 80 Plus Platinum', desc: 'Diseño alargado de alta densidad energética (>92 % de eficiencia) adaptado al túnel de refrigeración de un rack 2U.' },
+        { num: 3, x: 89, y: 34, title: 'Pestaña naranja Hot-Swap y Asa metálica', desc: 'Seguro de liberación rápida sin herramientas y asa plegable para extraer el módulo por la parte trasera sin abrir la tapa del servidor.' }
+      ],
+      quiz: {
+        q: '¿Cómo deben conectarse las dos fuentes redundantes (PSU 1 y PSU 2) de un servidor Rack 2U en un CPD?',
+        options: ['Ambas a la misma regleta múltiple', 'Cada fuente a una PDU independiente (PDU A y PDU B)', 'Solo se enchufa una y la otra queda desconectada'],
+        correct: 1,
+        explain: 'Conectar PSU 1 a PDU A y PSU 2 a PDU B evita puntos únicos de fallo ante el corte de una fase, mantenimiento de SAI o disparo de un magnetotérmico.'
+      }
     }
   ];
 

@@ -2,18 +2,46 @@
  * ============================================================================
  * js/config.js — Configuración global de niveles formativos y vistas
  * ============================================================================
- * Define dos diccionarios estáticos en el namespace global `window.PCSim`:
+ * Define tres diccionarios estáticos en el namespace global `window.PCSim`:
+ *  - `PCSim.EQUIPMENTS`: catálogo de equipos ensamblables (`pc`: PC Sobremesa ATX,
+ *    `server`: Servidor Rack 2U) con metadatos de interfaz y número de fases.
  *  - `PCSim.LEVELS`: reglas pedagógicas, restricciones de montaje, requisitos
  *    UEFI y exigencias de instalación SO-Linux para cada nivel (`fpb`, `smr`, `asir`).
  *  - `PCSim.VIEWS`: catálogo de fondos/escenarios que `js/stage.js` y `js/app.js`
- *    usan para alternar entre interior de la torre, placa cenital, panel trasero,
- *    pantalla UEFI y asistente de instalación SO-Linux.
+ *    usan para alternar entre vistas del PC ATX, vistas del Servidor Rack 2U,
+ *    pantalla UEFI/BMC y asistente de instalación SO-Linux.
  *
  * Orden de carga: primer script del proyecto (sin dependencias previas).
  * ============================================================================
  */
 (function (global) {
   const PCSim = (global.PCSim = global.PCSim || {});
+
+  /**
+   * Perfiles de equipo seleccionables en el motor multi-equipo (`state.equipmentId`).
+   */
+  PCSim.EQUIPMENTS = {
+    pc: {
+      id: 'pc',
+      name: 'PC Sobremesa ATX',
+      shortName: 'PC ATX',
+      icon: '🖥️',
+      phasesCount: 9,
+      badge: '9 fases · ATX + UEFI + SO-Linux',
+      learnSub: 'Práctica guiada en 9 fases: montaje ATX, UEFI/BIOS y SO-Linux.',
+      examSub: 'Evaluación cronometrada de PC ATX con nota BOJA e informe PDF para Moodle.'
+    },
+    server: {
+      id: 'server',
+      name: 'Servidor Rack 2U',
+      shortName: 'Rack 2U',
+      icon: '🗄️',
+      phasesCount: 7,
+      badge: '7 fases · Dual-Socket, ECC, RAID, 1+1 PSU y BMC',
+      learnSub: 'Montaje CPD en 7 fases: Dual-CPU, DDR5 ECC, Hot-Swap, RAID, BMC y Linux Server.',
+      examSub: 'Evaluación cronometrada de Servidor Rack 2U con nota BOJA e informe PDF.'
+    }
+  };
 
   /**
    * Configuración por nivel formativo.
@@ -186,6 +214,21 @@
       id: 'case_rear',
       title: 'Panel Trasero I/O y Fuente',
       bg: 'assets/stages/stage_case_rear.jpg'
+    },
+    server_mobo: {
+      id: 'server_mobo',
+      title: 'Mesa Antiestática — Placa Dual-Socket SSI-EEB',
+      bg: 'assets/stages/stage_server_mobo.jpg'
+    },
+    server_chassis: {
+      id: 'server_chassis',
+      title: 'Interior Cenital — Chasis Servidor Rack 2U',
+      bg: 'assets/stages/stage_server_chassis.jpg'
+    },
+    server_io: {
+      id: 'server_io',
+      title: 'Paneles Frontal (Hot-Swap) y Trasero (PSU 1+1 / BMC)',
+      bg: 'assets/stages/stage_server_io.jpg'
     },
     uefi_setup: {
       id: 'uefi_setup',

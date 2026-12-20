@@ -1336,6 +1336,195 @@
       },
       renderSocket: renderIecC14Socket,
       renderPlug: renderIecC13Plug
+    },
+
+    /* ===== CONECTORES ESPECÍFICOS DEL SERVIDOR RACK 2U ===== */
+    srv_cable_sas: {
+      stepId: 'srv_cable_sas',
+      serverOnly: true,
+      title: 'Cable Mini-SAS HD (SFF-8643) · RAID ↔ Backplane',
+      socketTitle: 'Puerto Mini-SAS HD (Backplane frontal)',
+      plugTitle: 'Cabezal Mini-SAS HD con lengüeta azul',
+      initialAngle: 180,
+      correctAngle: 0,
+      stepDeg: 90,
+      keyFeature: 'Alinea la lengüeta azul de retención y el rebaje superior del cabezal Mini-SAS HD con la muesca superior del zócalo metálico.',
+      errorHint: 'Gira el cabezal Mini-SAS HD hasta que la pestaña azul de cierre coincida con la muesca superior del receptáculo.',
+      electrical: {
+        role: 'data',
+        roleLabel: 'Solo Información (4 canales SAS 12 Gb/s)',
+        location: 'Controladora RAID → Backplane Hot-Swap',
+        pins: '36 pines alta densidad (SFF-8643)',
+        voltages: [],
+        voltageNote: 'Solo señalización diferencial LVDS (la potencia de los discos llega por el PDB al backplane)',
+        dataSignals: '4 enlaces SAS/SATA 12 Gb/s (48 Gb/s agregados) + señales SGPIO de LEDs de fallo',
+        summary: 'Transporta los datos de los 4 discos hot-swap entre el backplane frontal y la controladora Hardware RAID.'
+      },
+      renderSocket() {
+        const p = nextUid();
+        let contacts = '';
+        for (let i = 0; i < 9; i++) {
+          contacts += `<rect x="${60 + i * 11}" y="102" width="6" height="4" rx="1" fill="url(#${p}gold)"/>`;
+          contacts += `<rect x="${60 + i * 11}" y="114" width="6" height="4" rx="1" fill="url(#${p}gold)"/>`;
+        }
+        return `<svg viewBox="0 0 220 220" class="cc-svg" aria-hidden="true">
+          ${sharedDefs(p)}
+          ${pcbBackdrop(p, 'BACKPLANE · SFF-8643', 'MINI-SAS HD 4×12Gb/s')}
+          <g filter="url(#${p}sh)">
+            <rect x="40" y="76" width="140" height="68" rx="6" fill="url(#${p}chrome)" stroke="#334155" stroke-width="2"/>
+            <!-- Rebaje superior para pestaña de bloqueo -->
+            <rect x="88" y="72" width="44" height="10" rx="2" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+            <rect x="48" y="88" width="124" height="44" rx="3" fill="#070c16" stroke="#64748b" stroke-width="1.4"/>
+            <rect x="54" y="107" width="112" height="6" rx="1.5" fill="#1e293b"/>
+            ${contacts}
+          </g>
+        </svg>`;
+      },
+      renderPlug() {
+        const p = nextUid();
+        let contacts = '';
+        for (let i = 0; i < 9; i++) {
+          contacts += `<rect x="${60 + i * 11}" y="101" width="6" height="4.5" rx="1" fill="url(#${p}gold)"/>`;
+          contacts += `<rect x="${60 + i * 11}" y="114" width="6" height="4.5" rx="1" fill="url(#${p}gold)"/>`;
+        }
+        return `<svg viewBox="0 0 220 220" class="cc-svg" aria-hidden="true">
+          ${sharedDefs(p)}
+          <g filter="url(#${p}sh)">
+            <!-- Lengüeta azul superior de bloqueo y extracción -->
+            <rect x="88" y="64" width="44" height="18" rx="4" fill="url(#${p}blueabs)" stroke="#93c5fd" stroke-width="1.6"/>
+            <line x1="96" y1="71" x2="124" y2="71" stroke="#dbeafe" stroke-width="1.5"/>
+            <rect x="44" y="80" width="132" height="62" rx="5" fill="url(#${p}chrome)" stroke="#334155" stroke-width="2"/>
+            <rect x="52" y="90" width="116" height="42" rx="3" fill="#070c16"/>
+            ${contacts}
+          </g>
+          ${plugBadge('MINI-SAS HD · SFF-8643', 110, 174, '#7dd3fc')}
+        </svg>`;
+      }
+    },
+
+    srv_cable_pdb: {
+      stepId: 'srv_cable_pdb',
+      serverOnly: true,
+      title: 'Mazo de Alimentación PDB → Placa SSI-EEB',
+      socketTitle: 'Conector ATX/SSI 24 pines (Placa Servidor)',
+      plugTitle: 'Cabezal de potencia PDB 24p + 2×EPS',
+      initialAngle: 180,
+      correctAngle: 0,
+      stepDeg: 90,
+      keyFeature: 'Alinea el clip lateral de retención del cabezal de potencia con la pestaña derecha del zócalo de 24 pines.',
+      errorHint: 'Comprueba la posición de la pestaña lateral de sujeción antes de presionar el conector PDB.',
+      electrical: {
+        role: 'power',
+        roleLabel: 'Alimentación Redundante PDB (1+1)',
+        location: 'Placa distribuidora PDB → Placa SSI-EEB y Backplane',
+        pins: '24 pines + 2×8 pines EPS + potencia backplane',
+        voltages: ['+12 V (Alta corriente)', '+5 V', '+3,3 V', '+5 VSB', 'GND'],
+        voltageNote: 'Alimentado simultáneamente por las dos fuentes CRPS redundantes',
+        dataSignals: 'Señales PMBus (telemetría de consumo y estado PSU hacia BMC) + PS_ON#',
+        summary: 'Distribuye la energía regulada de las fuentes redundantes 1+1 hacia ambos procesadores, la placa base y el backplane hot-swap.'
+      },
+      renderSocket: renderAtx24Socket,
+      renderPlug: renderAtx24Plug
+    },
+
+    srv_ext_bmc: {
+      stepId: 'srv_ext_bmc',
+      serverOnly: true,
+      title: 'Cable Gestión Remota BMC / IPMI (RJ-45)',
+      socketTitle: 'Puerto dedicado BMC / IPMI (Out-of-Band)',
+      plugTitle: 'Cabezal Ethernet RJ-45 (VLAN Gestión)',
+      initialAngle: 270,
+      correctAngle: 0,
+      stepDeg: 90,
+      keyFeature: 'Orienta la pestaña flexible inferior del RJ-45 hacia el rebaje inferior del puerto dedicado BMC.',
+      errorHint: 'La pestaña del conector RJ-45 debe mirar hacia abajo para encajar en el puerto dedicado BMC/IPMI.',
+      electrical: {
+        role: 'data',
+        roleLabel: 'Gestión Fuera de Banda (OOB · IPMI/Redfish)',
+        location: 'Panel trasero 2U (Puerto BMC con marco azul/rojo)',
+        pins: '8 contactos (8P8C · 100/1000 Mbps)',
+        voltages: [],
+        voltageNote: 'El controlador BMC permanece alimentado por +5 VSB incluso con el servidor apagado',
+        dataSignals: 'Consola KVM remota, sensores térmicos, encendido/apagado IPMI y montaje ISO virtual',
+        summary: 'Permite administrar el servidor por red aunque el sistema operativo esté bloqueado o el equipo apagado.'
+      },
+      renderSocket: renderRj45Socket,
+      renderPlug: renderRj45Plug
+    },
+
+    srv_ext_lan: {
+      stepId: 'srv_ext_lan',
+      serverOnly: true,
+      title: 'Doble Enlace Red Producción (LAN 1 + LAN 2)',
+      socketTitle: 'Puertos Ethernet LAN 1/2 (Teaming/Bonding)',
+      plugTitle: 'Cabezal Ethernet RJ-45 Cat6a',
+      initialAngle: 90,
+      correctAngle: 0,
+      stepDeg: 90,
+      keyFeature: 'Orienta la pestaña flexible de bloqueo hacia abajo y los 8 contactos dorados hacia arriba.',
+      errorHint: 'La pestaña flexible del conector RJ-45 debe encajar en el rebaje inferior del puerto LAN.',
+      electrical: {
+        role: 'data',
+        roleLabel: 'Red de Producción Redundante (LACP)',
+        location: 'Panel trasero 2U (Puertos LAN 1 y LAN 2)',
+        pins: '8 contactos (8P8C · Cat6a)',
+        voltages: [],
+        voltageNote: 'Solo señal diferencial Ethernet de alta velocidad',
+        dataSignals: 'Agregación de enlaces LACP 802.3ad / Bonding (tolerancia a fallos de cable o switch)',
+        summary: 'Proporciona conectividad redundante al servidor para servicios de red, virtualización y tráfico de usuarios.'
+      },
+      renderSocket: renderRj45Socket,
+      renderPlug: renderRj45Plug
+    },
+
+    srv_ext_ac_a: {
+      stepId: 'srv_ext_ac_a',
+      serverOnly: true,
+      title: 'Cable AC IEC C13 — Rama PDU A (PSU 1)',
+      socketTitle: 'Toma IEC C14 — Módulo PSU 1 (PDU A)',
+      plugTitle: 'Cabezal hembra IEC C13 (PDU A)',
+      initialAngle: 180,
+      correctAngle: 0,
+      stepDeg: 90,
+      keyFeature: 'Alinea los dos chaflanes superiores y la ranura central de Toma de Tierra (⏚) arriba.',
+      errorHint: 'El conector IEC C13 es trapezoidal: la toma de tierra y los biseles van en la parte superior.',
+      electrical: {
+        role: 'power',
+        roleLabel: 'Acometida Eléctrica CPD · PDU A',
+        location: 'Trasera 2U — Fuente Redundante #1',
+        pins: '3 polos (Fase L, Neutro N, Tierra ⏚)',
+        voltages: ['230 V AC (50 Hz)', 'Tierra ⏚'],
+        voltageNote: 'Conectado a la regleta PDU A (SAI principal del armario rack)',
+        dataSignals: 'Solo alimentación eléctrica de entrada',
+        summary: 'Alimenta la primera fuente redundante del servidor desde la rama eléctrica A.'
+      },
+      renderSocket: renderIecC14Socket,
+      renderPlug: renderIecC13Plug
+    },
+
+    srv_ext_ac_b: {
+      stepId: 'srv_ext_ac_b',
+      serverOnly: true,
+      title: 'Cable AC IEC C13 — Rama PDU B (PSU 2)',
+      socketTitle: 'Toma IEC C14 — Módulo PSU 2 (PDU B)',
+      plugTitle: 'Cabezal hembra IEC C13 (PDU B)',
+      initialAngle: 90,
+      correctAngle: 0,
+      stepDeg: 90,
+      keyFeature: 'Alinea la forma trapezoidal con los chaflanes y la ranura de Tierra (⏚) arriba.',
+      errorHint: 'Gira el cabezal IEC C13 hasta situar los dos chaflanes y el polo de tierra en la parte superior.',
+      electrical: {
+        role: 'power',
+        roleLabel: 'Acometida Eléctrica CPD · PDU B (Redundante)',
+        location: 'Trasera 2U — Fuente Redundante #2',
+        pins: '3 polos (Fase L, Neutro N, Tierra ⏚)',
+        voltages: ['230 V AC (50 Hz)', 'Tierra ⏚'],
+        voltageNote: 'Conectado a una segunda regleta PDU B independiente (redundancia real 1+1)',
+        dataSignals: 'Solo alimentación eléctrica de entrada',
+        summary: 'Garantiza continuidad de servicio incluso si falla la PDU A o se realiza mantenimiento en la línea principal.'
+      },
+      renderSocket: renderIecC14Socket,
+      renderPlug: renderIecC13Plug
     }
   };
 
@@ -1357,11 +1546,11 @@
     get(stepId) {
       return CONNECTORS[stepId] || null;
     },
-    listIds() {
-      return Object.keys(CONNECTORS);
+    listIds(includeServer) {
+      return Object.keys(CONNECTORS).filter((k) => includeServer || !CONNECTORS[k].serverOnly);
     },
-    listAll() {
-      return Object.values(CONNECTORS);
+    listAll(includeServer) {
+      return Object.values(CONNECTORS).filter((c) => includeServer || !c.serverOnly);
     }
   };
 })(window);

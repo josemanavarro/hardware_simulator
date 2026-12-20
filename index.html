@@ -27,7 +27,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hardware Simulator — Simulador Interactivo de Montaje PC</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-retro-pc.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=13" />
+  <link rel="stylesheet" href="css/styles.css?v=14" />
 </head>
 <body>
   <!-- PANTALLA / MODAL DE INICIO EN 2 PASOS (NIVEL + SELECCIÓN DE ACTIVIDAD) -->
@@ -59,12 +59,32 @@
           </div>
         </div>
 
-        <!-- PASO 1: SELECTOR COMPACTO DE NIVEL + DESPLEGABLE DE DETALLES -->
+        <!-- PASO 1: EQUIPO + NIVEL FORMATIVO + DESPLEGABLE DE DETALLES -->
         <section class="welcome-step-block" aria-labelledby="step-level-heading">
           <div class="welcome-step-label" id="step-level-heading">
             <span class="step-num" aria-hidden="true">1</span>
-            <span>Nivel formativo</span>
-            <span class="step-note">Ajusta ayudas y rigor en Aprender y Examen</span>
+            <span>Equipo y nivel formativo</span>
+            <span class="step-note">Ajusta plataforma, ayudas y rigor en Aprender y Examen</span>
+          </div>
+
+          <div class="equipment-segment-bar" id="equipment-selector" role="group" aria-label="Selector de equipo a montar">
+            <button type="button" class="equipment-card selected" data-equipment="pc" aria-pressed="true">
+              <span class="eq-icon" aria-hidden="true">🖥️</span>
+              <div class="eq-meta">
+                <strong>PC Sobremesa ATX</strong>
+                <span>9 fases · Hardware ATX, UEFI y SO-Linux</span>
+              </div>
+              <span class="level-check" aria-hidden="true">✓</span>
+            </button>
+
+            <button type="button" class="equipment-card" data-equipment="server" aria-pressed="false">
+              <span class="eq-icon" aria-hidden="true">🗄️</span>
+              <div class="eq-meta">
+                <strong>Servidor Rack 2U</strong>
+                <span>7 fases · Dual-CPU, ECC, Hot-Swap, RAID 1+1 PSU y BMC</span>
+              </div>
+              <span class="level-check" aria-hidden="true">✓</span>
+            </button>
           </div>
 
           <div class="level-segment-bar" id="level-selector" role="group" aria-label="Selector de nivel formativo">
@@ -153,8 +173,8 @@
                 <span class="tile-level-chip smr" id="welcome-learn-level-chip">Nivel SMR</span>
               </div>
               <div class="tile-body">
-                <strong class="tile-title">Montar y Aprender</strong>
-                <span class="tile-sub">Práctica guiada en 9 fases: montaje ATX, UEFI/BIOS y SO-Linux.</span>
+                <strong class="tile-title" id="welcome-learn-title">Montar y Aprender</strong>
+                <span class="tile-sub" id="welcome-learn-sub">Práctica guiada en 9 fases: montaje ATX, UEFI/BIOS y SO-Linux.</span>
               </div>
               <span class="tile-cta">Empezar práctica →</span>
             </button>
@@ -165,8 +185,8 @@
                 <span class="tile-level-chip smr" id="welcome-exam-level-chip">Nivel SMR</span>
               </div>
               <div class="tile-body">
-                <strong class="tile-title">Modo Examen</strong>
-                <span class="tile-sub">Evaluación cronometrada con nota BOJA e informe PDF para Moodle.</span>
+                <strong class="tile-title" id="welcome-exam-title">Modo Examen</strong>
+                <span class="tile-sub" id="welcome-exam-sub">Evaluación cronometrada con nota BOJA e informe PDF para Moodle.</span>
               </div>
               <span class="tile-cta">Iniciar examen →</span>
             </button>
@@ -176,7 +196,7 @@
             <button type="button" id="btn-welcome-explore" class="action-tile secondary tile-explore">
               <span class="tile-icon-sm" aria-hidden="true">🔍</span>
               <strong class="tile-title-sm">Explorar piezas</strong>
-              <span class="tile-sub-sm">12 fichas y visor 3D</span>
+              <span class="tile-sub-sm">14 fichas y visor 3D</span>
             </button>
 
             <button type="button" id="btn-welcome-troubleshoot" class="action-tile secondary tile-troubleshoot">
@@ -223,8 +243,12 @@
 
       <div class="top-metallic-bar">
         <div class="bar-title-group">
-          <span class="bar-title">Simulador de Montaje PC</span>
+          <span class="bar-title" id="top-bar-title">Simulador de Montaje PC</span>
           <span class="bar-divider">|</span>
+          <button type="button" id="btn-change-equipment" class="level-indicator-btn equipment-indicator-btn" title="Cambiar equipo (PC Sobremesa ATX / Servidor Rack 2U)">
+            <span id="current-equipment-label">🖥️ PC ATX</span>
+            <span class="caret">▾</span>
+          </button>
           <button type="button" id="btn-change-level" class="level-indicator-btn" title="Cambiar nivel de dificultad">
             <span class="dot"></span>
             <span id="current-level-label">SMR</span>
@@ -292,7 +316,7 @@
 
         <button type="button" class="mode-header mode-explore" data-mode="explore" id="btn-mode-explore">
           <span>EXPLORAR</span>
-          <span class="mode-tag" id="tag-mode-explore">12 fichas</span>
+          <span class="mode-tag" id="tag-mode-explore">14 fichas</span>
         </button>
 
         <button type="button" class="mode-header mode-troubleshoot" data-mode="troubleshoot" id="btn-mode-troubleshoot">
@@ -687,6 +711,14 @@
         </div>
 
         <div class="form-field">
+          <span>Equipo a ensamblar y evaluar</span>
+          <div class="exam-level-pills exam-equipment-pills" id="exam-equipment-pills">
+            <button type="button" class="exam-lvl-btn selected" data-exam-equipment="pc">🖥️ PC Sobremesa ATX <small>9 fases</small></button>
+            <button type="button" class="exam-lvl-btn" data-exam-equipment="server">🗄️ Servidor Rack 2U <small>7 fases · RAID/BMC</small></button>
+          </div>
+        </div>
+
+        <div class="form-field">
           <span>Nivel formativo y módulo oficial (Normativa Andalucía)</span>
           <div class="exam-level-pills" id="exam-level-pills">
             <button type="button" class="exam-lvl-btn" data-exam-level="fpb">FP Básica <small>Mód. 3029</small></button>
@@ -886,23 +918,23 @@
        3) cable-connectors + learn-details + viewer3d + uefi + os-installer + compatibility + explore + pdf-report + stage (módulos de dominio/vista)
        4) app.js (controlador principal que enlaza todo al dispararse DOMContentLoaded) -->
   <script src="js/scorm.js?v=10"></script>
-  <script src="js/config.js?v=10"></script>
-  <script src="js/curriculum-andalucia.js?v=10"></script>
+  <script src="js/config.js?v=13"></script>
+  <script src="js/curriculum-andalucia.js?v=13"></script>
   <script src="js/audio.js?v=10"></script>
-  <script src="js/phases.js?v=11"></script>
-  <script src="js/cable-connectors.js?v=10"></script>
-  <script src="js/learn-details.js?v=10"></script>
-  <script src="js/viewer3d.js?v=11"></script>
-  <script src="js/uefi.js?v=10"></script>
-  <script src="js/os-installer.js?v=10"></script>
+  <script src="js/phases.js?v=15"></script>
+  <script src="js/cable-connectors.js?v=13"></script>
+  <script src="js/learn-details.js?v=14"></script>
+  <script src="js/viewer3d.js?v=14"></script>
+  <script src="js/uefi.js?v=13"></script>
+  <script src="js/os-installer.js?v=13"></script>
   <script src="js/compatibility.js?v=10"></script>
-  <script src="js/explore.js?v=10"></script>
+  <script src="js/explore.js?v=14"></script>
   <script src="js/troubleshoot.js?v=10"></script>
   <script src="js/psu-calc.js?v=11"></script>
   <script src="js/benchmarks.js?v=10"></script>
-  <script src="js/study-hub.js?v=10"></script>
-  <script src="js/pdf-report.js?v=10"></script>
-  <script src="js/stage.js?v=10"></script>
-  <script src="js/app.js?v=12"></script>
+  <script src="js/study-hub.js?v=14"></script>
+  <script src="js/pdf-report.js?v=13"></script>
+  <script src="js/stage.js?v=15"></script>
+  <script src="js/app.js?v=13"></script>
 </body>
 </html>

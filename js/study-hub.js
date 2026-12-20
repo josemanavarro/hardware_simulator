@@ -52,7 +52,11 @@
     { term: 'LVM (Logical Volume Manager)', cat: 'Linux', model3d: null, def: 'Capa de abstracción de almacenamiento en Linux (PV → VG → LV) que permite redimensionar volúmenes y crear instantáneas en caliente.' },
     { term: 'LUKS (Cifrado de volumen)', cat: 'Linux', model3d: null, def: 'Estándar de cifrado de disco completo o de particiones (`/home`) en Linux para proteger datos ante robo físico del SSD.' },
     { term: 'OpenSSH (TCP 22)', cat: 'Linux', model3d: null, def: 'Servicio de consola remota cifrada empleado para administrar servidores SO-Linux de forma segura desde la red.' },
-    { term: 'UFW (Uncomplicated Firewall)', cat: 'Linux', model3d: null, def: 'Interfaz simplificada sobre netfilter/nftables en Linux para definir reglas de entrada/salida (ej. `sudo ufw allow 22/tcp`).' }
+    { term: 'UFW (Uncomplicated Firewall)', cat: 'Linux', model3d: null, def: 'Interfaz simplificada sobre netfilter/nftables en Linux para definir reglas de entrada/salida (ej. `sudo ufw allow 22/tcp`).' },
+    { term: 'SSI-EEB / Dual-Socket', cat: 'Hardware', model3d: 'server_mobo', def: 'Factor de forma de placa base de servidor (305 × 330 mm) con dos zócalos de CPU, 16 bancos DDR5 ECC y gestión BMC integrada.' },
+    { term: 'DDR5 ECC RDIMM / NUMA', cat: 'Hardware', model3d: 'server_mobo', def: 'Memoria registrada con corrección de errores de bit (ECC) repartida simétricamente entre los nodos NUMA de cada CPU en servidores.' },
+    { term: 'BMC / IPMI (iDRAC / iLO)', cat: 'UEFI', model3d: 'server_mobo', def: 'Controlador de gestión fuera de banda con puerto Ethernet dedicado que ofrece consola KVM, sensores y control eléctrico remoto.' },
+    { term: 'CRPS / PSU Redundante 1+1', cat: 'Energía', model3d: 'server_psu', def: 'Módulo de alimentación Hot-Swap 80 Plus Platinum de servidor 2U que trabaja en pareja (PDU A + PDU B) sin corte ante fallos.' }
   ];
 
   // Exactamente 50 preguntas técnicas originales (16 FPB, 18 SMR, 16 ASIR)

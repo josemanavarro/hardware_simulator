@@ -10,9 +10,12 @@
  *  - Ventiladores axiales profundos con aros 3D y aspas curvadas animadas (`createFan3D`),
  *  - Texturas SVG vectoriales de alta definición generadas en data-URI.
  *
- * Catálogo de los 9 modelos 3D (`PCSim.Viewer3D.MODELS`):
+ * Catálogo de los 11 modelos 3D (`PCSim.Viewer3D.MODELS`):
  *  - `mobo`: Placa Base ATX (PCB + VRM multi-aleta, I/O con puertos 3D, LGA con palanca,
  *            4×DDR5 con pestañas, PCIe acero, M.2 shield, condensadores oro, CMOS y backplate).
+ *  - `server_mobo`: Placa Base Servidor Dual-Socket SSI-EEB (2 sockets LGA con palancas y
+ *                   backplates, 16 ranuras DDR5 ECC azul/negro, 2×VRM, 3×PCIe x16, 2×M.2,
+ *                   I/O con VGA + BMC/IPMI, chip BMC, SlimSAS, ATX 24p y doble EPS 8p).
  *  - `cpu`: Procesador LGA (sustrato con muescas laterales, IHS escalonado con alas laterales,
  *           contactos dorados LGA y matrices SMD 3D).
  *  - `ram`: Memoria RAM DDR5 (PCB, 288 contactos dorados con muesca real, disipador alado
@@ -27,6 +30,9 @@
  *           latón y cavidad SATA 15p+7p en L con contactos dorados reales).
  *  - `psu`: Fuente Modular ATX 3.1 (toma IEC C14 en 3D con 3 pines latón, interruptor I/0 rojo
  *           basculante, rejilla hexagonal, bloques modulares 3D y rejilla circular sobre ventilador).
+ *  - `server_psu`: Fuente Redundante Hot-Swap CRPS 800 W 80 Plus Platinum (formato alargado 2U,
+ *                  peine blind-mate dorado + PMBus a la izq., toma IEC C14 3D, ventilador 40mm,
+ *                  pestaña naranja de liberación, LED verde OK y asa metálica de extracción).
  *  - `connectors`: Comparativa 3D con hendiduras reales de división (`4+4` y `6+2`), cavidades
  *                  cuadradas/biseladas, clips con palanca y cables cilíndricos trenzados saliendo.
  *
@@ -1133,7 +1139,233 @@
     });
   }
 
-  /* ================= CATÁLOGO DE MODELOS 3D (9 COMPONENTES) ================= */
+  /* 10. FUENTE REDUNDANTE HOT-SWAP CRPS 800 W 80 PLUS PLATINUM (SERVIDOR RACK 2U) */
+  function buildServerPsu3D(root) {
+    const W = 280;
+    const H = 82;
+    const D = 86;
+
+    const topLabelSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 86">
+      <defs>
+        <linearGradient id="crps_m" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#cbd5e1"/>
+          <stop offset="50%" stop-color="#94a3b8"/>
+          <stop offset="100%" stop-color="#64748b"/>
+        </linearGradient>
+      </defs>
+      <rect width="280" height="86" fill="url(#crps_m)"/>
+      <rect x="14" y="10" width="184" height="66" rx="5" fill="#f8fafc" stroke="#475569" stroke-width="1.4"/>
+      <rect x="14" y="10" width="184" height="20" rx="4" fill="#0f2944"/>
+      <text x="22" y="24" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="10.5" font-weight="900">CRPS-800P · 80 PLUS PLATINUM</text>
+      <text x="22" y="44" fill="#0f172a" font-family="Consolas, monospace" font-size="9" font-weight="800">REDUNDANT 1+1 HOT-SWAP · 800W</text>
+      <text x="22" y="57" fill="#334155" font-family="Consolas, monospace" font-size="8">+12V: 66.7A (800W) · +12VSB: 3.0A</text>
+      <text x="22" y="69" fill="#0369a1" font-family="Consolas, monospace" font-size="7.5" font-weight="700">PMBus TELEMETRY · ACTIVE PFC</text>
+      <g fill="#1e293b" opacity="0.82">
+        <rect x="212" y="16" width="10" height="10" rx="2"/><rect x="226" y="16" width="10" height="10" rx="2"/><rect x="240" y="16" width="10" height="10" rx="2"/><rect x="254" y="16" width="10" height="10" rx="2"/>
+        <rect x="212" y="31" width="10" height="10" rx="2"/><rect x="226" y="31" width="10" height="10" rx="2"/><rect x="240" y="31" width="10" height="10" rx="2"/><rect x="254" y="31" width="10" height="10" rx="2"/>
+        <rect x="212" y="46" width="10" height="10" rx="2"/><rect x="226" y="46" width="10" height="10" rx="2"/><rect x="240" y="46" width="10" height="10" rx="2"/><rect x="254" y="46" width="10" height="10" rx="2"/>
+        <rect x="212" y="61" width="10" height="10" rx="2"/><rect x="226" y="61" width="10" height="10" rx="2"/><rect x="240" y="61" width="10" height="10" rx="2"/><rect x="254" y="61" width="10" height="10" rx="2"/>
+      </g>
+    </svg>`);
+
+    const sideSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 82">
+      <defs>
+        <linearGradient id="crps_s" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#b8c2ce"/>
+          <stop offset="50%" stop-color="#8b96a5"/>
+          <stop offset="100%" stop-color="#5d6876"/>
+        </linearGradient>
+      </defs>
+      <rect width="280" height="82" fill="url(#crps_s)"/>
+      <line x1="0" y1="14" x2="280" y2="14" stroke="#475569" stroke-width="1.4"/>
+      <line x1="0" y1="68" x2="280" y2="68" stroke="#334155" stroke-width="1.4"/>
+      <rect x="20" y="25" width="110" height="32" rx="4" fill="#0f172a" opacity="0.88"/>
+      <text x="30" y="40" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="10" font-weight="900">SERVER 2U CRPS</text>
+      <text x="30" y="52" fill="#38bdf8" font-family="Consolas, monospace" font-size="8.5" font-weight="700">800W · 80+ PLATINUM</text>
+    </svg>`);
+
+    // 1. Chasis metálico estrecho CRPS (acero galvanizado cepillado)
+    createBox(root, {
+      x: 0, y: 0, z: 0, w: W, h: H, d: D,
+      color: '#94a3b8',
+      frontBgImg: sideSvg,
+      backBgImg: sideSvg,
+      topBgImg: topLabelSvg,
+      bottomColor: '#64748b',
+      leftColor: '#334155',
+      rightColor: '#1f2937',
+      radius: 4
+    });
+
+    // 2. Extremo IZQUIERDO (interno): Conector de borde dorado Blind-Mate + PMBus al PDB
+    createBox(root, {
+      x: -W / 2 - 14, y: 0, z: 0, w: 30, h: 12, d: 64,
+      color: '#14532d',
+      topColor: '#166534',
+      bottomColor: '#052e16',
+      radius: 2
+    });
+    for (let i = 0; i < 9; i++) {
+      const gz = -24 + i * 6;
+      createBox(root, {
+        x: -W / 2 - 20, y: 0, z: gz, w: 16, h: 13.5, d: 3.4,
+        color: '#eab308', topColor: '#fef08a', bottomColor: '#a16207'
+      });
+    }
+
+    // 3. Extremo DERECHO (exterior trasero 2U): toma IEC C14 3D + ventilador 40mm + pestaña naranja + LED verde + asa en D
+    createBox(root, {
+      x: W / 2 + 2, y: 14, z: 10, w: 10, h: 30, d: 42,
+      color: '#090d14', rightColor: '#111827', borderColor: '#475569', radius: 3
+    });
+    [[8, 10], [20, 0], [20, 20]].forEach(([py, pz]) => {
+      createBox(root, {
+        x: W / 2 + 5, y: py, z: pz, w: 9, h: 4, d: 4,
+        color: '#fde047', rightColor: '#fef9c3'
+      });
+    });
+
+    createPlane(root, {
+      x: W / 2 + 2.5, y: -18, z: 12, w: 40, h: 40, ry: 90,
+      bg: 'radial-gradient(circle, #020617 30%, #1e293b 70%, #475569 100%)',
+      radius: '50%', border: '2px solid #64748b',
+      html: `<div style="width:100%;height:100%;border-radius:50%;background:repeating-conic-gradient(from 0deg, #0f172a 0deg 26deg, #334155 26deg 40deg);display:flex;align-items:center;justify-content:center"><div style="width:12px;height:12px;border-radius:50%;background:#64748b;border:1px solid #cbd5e1"></div></div>`
+    });
+
+    createBox(root, {
+      x: W / 2 + 10, y: -14, z: -28, w: 22, h: 34, d: 14,
+      color: '#ea580c', rightColor: '#f97316', topColor: '#fb923c', borderColor: '#9a3412', radius: 3
+    });
+
+    createBox(root, {
+      x: W / 2 + 3, y: 12, z: -28, w: 6, h: 8, d: 8,
+      color: '#22c55e', rightColor: '#86efac',
+      glow: '0 0 10px rgba(34, 197, 94, 0.95)', radius: 4
+    });
+
+    createTube(root, { x: W / 2 + 16, y: 28, z: -24, len: 32, r: 3.2, ry: 90, color: '#cbd5e1', capColor: '#94a3b8', segs: 8 });
+    createTube(root, { x: W / 2 + 16, y: 28, z: 24, len: 32, r: 3.2, ry: 90, color: '#cbd5e1', capColor: '#94a3b8', segs: 8 });
+    createTube(root, { x: W / 2 + 32, y: 28, z: 0, len: 52, r: 4.0, color: '#1e293b', capColor: '#0f172a', segs: 8 });
+
+    [[-122, -32], [122, -32], [-122, 32], [122, 32]].forEach(([sx, sz]) => {
+      createBox(root, { x: sx, y: -H / 2 - 1, z: sz, w: 7, h: 2.5, d: 7, color: '#475569', topColor: '#e2e8f0', radius: 3 });
+    });
+  }
+
+  /* 11. PLACA BASE SERVIDOR DUAL-SOCKET SSI-EEB — 2×LGA + 16×DDR5 ECC + 2×VRM + 3×PCIe x16 + BMC/IPMI */
+  function buildServerMobo3D(root) {
+    const W = 316;
+    const H = 264;
+    const D = 6;
+
+    const pcbFrontSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 264">
+      <rect width="316" height="264" fill="#131922"/>
+      <g stroke="#243144" stroke-width="1" fill="none" opacity="0.85">
+        <path d="M 30 30 H 286 M 30 70 H 286 M 30 164 H 286 M 44 196 H 270"/>
+        <path d="M 105 24 V 240 M 205 24 V 240 M 156 24 V 240"/>
+      </g>
+      <text x="166" y="250" fill="#64748b" font-family="Consolas, monospace" font-size="8.5" font-weight="700">SSI-EEB · DUAL-SOCKET · DDR5 ECC RDIMM · BMC/IPMI</text>
+    </svg>`);
+
+    const pcbBackSvg = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 264">
+      <rect width="316" height="264" fill="#0d131c"/>
+      <g stroke="#1e293b" stroke-width="0.9" fill="none">
+        <path d="M 24 40 H 292 M 24 120 H 292 M 24 200 H 292"/>
+        <path d="M 90 24 V 240 M 215 24 V 240"/>
+      </g>
+      <text x="95" y="246" fill="#475569" font-family="Consolas, monospace" font-size="8">12-LAYER SERVER PCB · GROUND PLANE</text>
+    </svg>`);
+
+    createBox(root, {
+      x: 0, y: 0, z: 0, w: W, h: H, d: D,
+      color: '#131922', frontBgImg: pcbFrontSvg, backBgImg: pcbBackSvg,
+      topColor: '#243142', bottomColor: '#0b1017', leftColor: '#1f2937', rightColor: '#111827', radius: 3
+    });
+
+    createBox(root, {
+      x: -146, y: -38, z: 14, w: 24, h: 122, d: 22,
+      color: '#334155', frontColor: '#475569', leftColor: '#94a3b8', radius: 2
+    });
+    createBox(root, { x: -159, y: -74, z: 14, w: 4, h: 24, d: 12, color: '#2563eb', leftColor: '#3b82f6' });
+    createBox(root, { x: -159, y: -34, z: 14, w: 4, h: 16, d: 13, color: '#cbd5e1' });
+    createBox(root, { x: -159, y: -12, z: 14, w: 4, h: 16, d: 13, color: '#cbd5e1' });
+    createBox(root, { x: -159, y: 12, z: 14, w: 5, h: 18, d: 15, color: '#0284c7', borderColor: '#ef4444' });
+
+    [-54, 48].forEach((sx, idx) => {
+      createBox(root, {
+        x: sx, y: -22, z: 7, w: 54, h: 74, d: 8.5,
+        color: '#94a3b8',
+        frontColor: 'linear-gradient(135deg, #e2e8f0, #94a3b8)',
+        frontHtml: `<div style="width:36px;height:52px;background:#1e293b;border:2px solid #cbd5e1;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:monospace;font-size:6.8px;color:#e2e8f0;text-align:center">LGA<br/>CPU ${idx + 1}</div>`,
+        radius: 3
+      });
+      createTube(root, { x: sx + 30, y: -22, z: 8.5, len: 70, r: 1.7, rx: 90, color: '#cbd5e1', capColor: '#f8fafc', segs: 6 });
+
+      createBox(root, {
+        x: sx, y: -22, z: -5.8, w: 62, h: 80, d: 5,
+        color: '#64748b', backColor: '#475569',
+        backHtml: `<div style="font-family:monospace;font-size:6.5px;color:#e2e8f0;text-align:center">CPU ${idx + 1}<br/>BACKPLATE</div>`,
+        radius: 3
+      });
+
+      createFinStack(root, {
+        x: sx, y: -86, zStart: 5, zEnd: 20, count: 5, w: 56, h: 18,
+        bg: 'linear-gradient(90deg, #334155, #1e293b)', radius: 2
+      });
+      [-20, -8, 4, 16].forEach((dx) => {
+        createCylinderZ(root, { x: sx + dx, y: -71, zBase: 3, r: 4.2, h: 9, segs: 10, topBg: '#f1f5f9', sideBg: '#94a3b8' });
+      });
+
+      createBox(root, { x: sx - 16, y: -118, z: 10, w: 20, h: 13, d: 14, color: '#090d14', topColor: '#334155', radius: 2 });
+      createBox(root, { x: sx + 10, y: -118, z: 10, w: 20, h: 13, d: 14, color: '#090d14', topColor: '#334155', radius: 2 });
+    });
+
+    const dimmGroups = [
+      [-110, -104, -98, -92],
+      [-16, -10, -4, 2],
+      [8, 14, 20, 26],
+      [90, 96, 102, 108]
+    ];
+    dimmGroups.forEach((grp) => {
+      grp.forEach((dx, i) => {
+        const isBlue = i === 1 || i === 3;
+        createBox(root, {
+          x: dx, y: -22, z: 8.5, w: 4.0, h: 110, d: 12,
+          color: isBlue ? '#2563eb' : '#0f172a',
+          topColor: isBlue ? '#60a5fa' : '#334155',
+          frontColor: isBlue ? '#1d4ed8' : '#090d14'
+        });
+        createBox(root, { x: dx, y: -79, z: 9.5, w: 4.3, h: 5, d: 14, color: isBlue ? '#93c5fd' : '#475569' });
+        createBox(root, { x: dx, y: 35, z: 9.5, w: 4.3, h: 5, d: 14, color: isBlue ? '#93c5fd' : '#475569' });
+      });
+    });
+
+    createBox(root, { x: 144, y: -42, z: 10, w: 13, h: 58, d: 15, color: '#090d14', topColor: '#334155', radius: 2 });
+    createBox(root, { x: 142, y: 46, z: 9, w: 15, h: 20, d: 12, color: '#94a3b8', frontColor: '#cbd5e1', radius: 2 });
+    createBox(root, { x: 142, y: 74, z: 9, w: 15, h: 20, d: 12, color: '#0f172a', topColor: '#475569', radius: 2 });
+
+    [58, 86, 114].forEach((py) => {
+      createBox(root, { x: -56, y: py, z: 8, w: 112, h: 9, d: 11, color: '#cbd5e1', topColor: '#f8fafc', frontColor: '#1e293b', radius: 2 });
+    });
+    [72, 100].forEach((my) => {
+      createBox(root, { x: -16, y: my, z: 6, w: 10, h: 12, d: 6, color: '#111827' });
+      createCylinderZ(root, { x: -72, y: my, zBase: 3, r: 3.4, h: 5, segs: 8, topBg: '#facc15', sideBg: '#ca8a04' });
+    });
+
+    createBox(root, {
+      x: 44, y: 80, z: 7, w: 30, h: 30, d: 7,
+      color: '#1e293b', frontColor: '#0f172a',
+      frontHtml: `<span style="font-family:monospace;font-size:6.5px;font-weight:900;color:#38bdf8">BMC</span>`,
+      radius: 3
+    });
+    createCylinderZ(root, {
+      x: 56, y: 114, zBase: 3, r: 11, h: 5, segs: 12,
+      topBg: 'radial-gradient(circle at 35% 35%, #ffffff 0%, #cbd5e1 55%, #64748b 100%)',
+      sideBg: '#94a3b8', topText: '3V'
+    });
+  }
+
+  /* ================= CATÁLOGO DE MODELOS 3D (11 COMPONENTES) ================= */
   const MODELS = {
     mobo: {
       id: 'mobo',
@@ -1238,6 +1470,32 @@
         edge: 'Paneles laterales: Toma IEC C14 con 3 pines + interruptor rojo 0/I (izq.) · Bloques modulares 3D (der.)'
       },
       build: buildPsu3D
+    },
+    server_psu: {
+      id: 'server_psu',
+      title: 'Fuente Redundante Hot-Swap CRPS 800 W (2U) — Maqueta 3D',
+      subtitle: 'Gira el módulo CRPS 360° para inspeccionar su formato alargado de servidor 2U, el peine dorado blind-mate + PMBus interno, la toma IEC C14, el ventilador 40 mm, la pestaña naranja y el asa metálica.',
+      defaultRot: { x: -20, y: -32 },
+      edgeRot: { x: -8, y: -88 },
+      sideLabels: {
+        front: 'Lateral metálico CRPS: Chasis estrecho de acero galvanizado (800 W · 80 Plus Platinum · Redundante 1+1)',
+        back: 'Cara opuesta: Carcasa blindada deslizante para bahía Hot-Swap 2U sin cables internos',
+        edge: 'Extremos: Peine dorado Blind-Mate + PMBus hacia PDB (izq.) · Toma IEC C14, ventilador, pestaña naranja, LED OK y asa (der.)'
+      },
+      build: buildServerPsu3D
+    },
+    server_mobo: {
+      id: 'server_mobo',
+      title: 'Placa Base Servidor Dual-Socket SSI-EEB — Maqueta 3D',
+      subtitle: 'Inspecciona en 3D los 2 sockets LGA con palancas y backplates traseros, las 16 ranuras DDR5 ECC azul/negro (NUMA), los 2 bloques VRM, 3× PCIe x16, el chip BMC y el puerto dedicado IPMI.',
+      defaultRot: { x: -24, y: 20 },
+      edgeRot: { x: -16, y: 82 },
+      sideLabels: {
+        front: 'Cara superior: 2× Sockets LGA, 16× DDR5 ECC RDIMM, 2× VRM, 3× PCIe x16, 2× M.2 NVMe y chip BMC',
+        back: 'Cara trasera: PCB de 12 capas con 2 backplates metálicos de refuerzo para disipadores pasivos 2U',
+        edge: 'Cantos: Panel I/O trasero con VGA azul, doble LAN y puerto BMC/IPMI (izq.) · ATX 24p y SlimSAS (der.)'
+      },
+      build: buildServerMobo3D
     },
     connectors: {
       id: 'connectors',

@@ -187,6 +187,153 @@
       category: 'Acometida Eléctrica · IEC C13',
       description: 'Cable tripolar con toma de tierra que conecta la fuente de alimentación a la red eléctrica (230 V AC). Como norma básica de seguridad en taller, se enchufa el último (con el interruptor de la fuente en 0) y se desconecta el primero al abrir un PC.',
       examples: ['Cable Schuko a IEC C13 con toma de tierra', 'Conectado idealmente a regleta con protección o SAI (UPS)']
+    },
+
+    /* ===== FICHAS DIDÁCTICAS DEL SERVIDOR RACK 2U ===== */
+    srv_cpu_1: {
+      category: 'Procesador de Servidor · Socket 1',
+      description: 'Procesador multi-núcleo de centro de datos diseñado para cargas 24/7, virtualización masiva, gran cantidad de líneas PCIe y memoria ECC multicanal. Se instala con un bastidor (carrier) que protege los miles de pines del zócalo LGA.',
+      examples: ['Intel Xeon Scalable 5ª/6ª Gen (LGA 4677)', 'AMD EPYC 9004/9005 (Socket SP5)'],
+      viewer3d: 'cpu'
+    },
+    srv_cpu_2: {
+      category: 'Procesador de Servidor · Socket 2',
+      description: 'Segundo procesador en arquitectura simétrica Dual-Socket (SMP / NUMA). Duplica núcleos, canales de memoria y líneas PCIe, permitiendo alojar decenas de máquinas virtuales o contenedores simultáneos.',
+      examples: ['Configuración Dual-Socket 2×24 o 2×32 núcleos', 'Interconexión UPI (Intel) / Infinity Fabric (AMD)'],
+      viewer3d: 'cpu'
+    },
+    srv_ram_ecc_1: {
+      category: 'Memoria Servidor · DDR5 ECC RDIMM',
+      description: 'Memoria registrada con corrección de errores (ECC: Error-Correcting Code). Detecta y corrige automáticamente fallos de bit en memoria para evitar caídas críticas del servidor o corrupción de bases de datos.',
+      examples: ['Micron / Samsung / SK Hynix 32 GB DDR5-4800 ECC RDIMM', 'Chip RCD (Registering Clock Driver) central'],
+      viewer3d: 'ram'
+    },
+    srv_ram_ecc_2: {
+      category: 'Memoria Servidor · Equilibrio NUMA',
+      description: 'En servidores Dual-Socket cada CPU controla sus propios bancos de memoria (nodos NUMA). Repartir los módulos de forma simétrica entre las ranuras azules de CPU 1 y CPU 2 maximiza el ancho de banda y reduce latencias.',
+      examples: ['1 DIMM por socket en Canal A (CPU1) y Canal C (CPU2)', 'Escalado típico: 64 GB, 128 GB, 256 GB o 512 GB ECC'],
+      viewer3d: 'ram'
+    },
+    srv_m2_boot: {
+      category: 'Almacenamiento Arranque · NVMe M.2',
+      description: 'Unidad SSD NVMe dedicada al sistema operativo o hipervisor (Proxmox VE, ESXi, SO-Linux Server), separando el arranque del array RAID frontal de datos empresariales.',
+      examples: ['Controladora BOSS-N1 (Dual M.2 en RAID 1)', 'Samsung PM9A3 / Kingston DC2000B Enterprise NVMe'],
+      viewer3d: 'm2'
+    },
+    srv_paste: {
+      category: 'Interfaz Térmica · Dual-CPU',
+      description: 'Pasta térmica industrial de alta durabilidad (sin degradación por bombeo térmico en operación 24/7) aplicada sobre los dos grandes IHS de los procesadores de servidor.',
+      examples: ['Compuesto térmico de alto rendimiento para servidores', 'En muchos kits OEM viene preaplicada bajo el disipador 2U']
+    },
+    srv_heatsinks: {
+      category: 'Refrigeración Pasiva Rack 2U',
+      description: 'Disipadores pasivos de aluminio y heatpipes de cobre sin ventilador propio. Sus aletas paralelas están orientadas exactamente en el eje frontal → trasero para aprovechar la alta presión estática del muro de ventiladores del chasis 2U.',
+      examples: ['Disipadores pasivos 2U de 185–270 W TDP', 'Tornillos Torx T30 con muelle y secuencia numerada 1→4'],
+      viewer3d: 'cooler'
+    },
+    srv_mobo_install: {
+      category: 'Placa Base Servidor · SSI-EEB / E-ATX',
+      description: 'Placa base de gran formato diseñada para chasis Rack 2U con doble zócalo, 16 bancos DDR5 ECC, gestión remota BMC (Baseboard Management Controller) integrada y conectores PCIe preparados para tarjetas Riser horizontales.',
+      examples: ['Estándar SSI-EEB (305 × 330 mm)', 'Chip BMC dedicado (ASPEED AST2600) con Redfish / IPMI'],
+      viewer3d: 'server_mobo'
+    },
+    srv_mobo_screws: {
+      category: 'Fijación Mecánica y Masa',
+      description: 'Diez tornillos de fijación sobre separadores metálicos que soportan el mayor peso de los dos disipadores pasivos de servidor y aseguran la referencia común de tierra (GND) con el chasis de acero.',
+      examples: ['Tornillos M3 / #6-32 de acero cincado', 'Separadores alineados al estándar SSI-EEB'],
+      viewer3d: 'server_mobo'
+    },
+    srv_fan_wall: {
+      category: 'Ventilación Redundante N+1 (Hot-Swap)',
+      description: 'Muro intermedio de 4 ventiladores de alta presión estática y altas RPM con conexión blind-mate (sin cables sueltos). Si uno falla, los restantes aceleran automáticamente y puede sustituirse en caliente (Hot-Swap) sin apagar el servidor.',
+      examples: ['Módulos Hot-Swap 60×38 mm o 80×38 mm (hasta 15.000 RPM)', 'Flujo en túnel: pasillo frío frontal → pasillo caliente trasero']
+    },
+    srv_air_shroud: {
+      category: 'Deflector de Aire (Air Shroud)',
+      description: 'Cubierta moldeada de policarbonato que obliga a todo el aire impulsado por el muro de ventiladores a atravesar directamente las aletas de ambos disipadores pasivos y los módulos ECC sin dispersarse hacia la tapa superior.',
+      examples: ['Baffle térmico obligatorio en servidores 1U y 2U', 'Sin Air Shroud las CPUs entran en Thermal Throttling']
+    },
+    srv_raid_card: {
+      category: 'Controladora Hardware RAID / HBA',
+      description: 'Tarjeta PCIe instalada en un Riser horizontal que gestiona el array de discos frontales por hardware (RAID 1, RAID 5, RAID 6 o RAID 10), liberando a la CPU y ofreciendo caché protegida ante cortes eléctricos.',
+      examples: ['Broadcom MegaRAID 9560-8i / Dell PERC H755', 'Modo HBA / IT para ZFS (TrueNAS / Proxmox)']
+    },
+    srv_nic_10g: {
+      category: 'Tarjeta de Red Servidor · Dual 10GbE',
+      description: 'Interfaz de red profesional de doble puerto a 10 Gbps (SFP+ fibra/DAC o RJ-45) para tráfico de producción, almacenamiento iSCSI/NFS y agregación de enlaces (LACP / Bonding).',
+      examples: ['Intel X710-DA2 Dual 10GbE SFP+', 'NVIDIA Mellanox ConnectX-6 Lx 10/25GbE']
+    },
+    srv_cable_sas: {
+      category: 'Cableado Almacenamiento · Mini-SAS HD',
+      description: 'Cable interno SFF-8643 / SlimSAS de alta densidad que transporta 4 canales SAS/SATA simultáneos a 12 Gb/s (48 Gb/s totales por cable) desde la controladora RAID hasta el backplane frontal hot-swap.',
+      examples: ['Mini-SAS HD (SFF-8643) a SFF-8643', 'SlimSAS (SFF-8654) para backplanes Tri-Mode SAS/SATA/NVMe']
+    },
+    srv_cable_pdb: {
+      category: 'Distribución Interna · PDB (Power Distribution Board)',
+      description: 'Mazo de cables de alta intensidad que reparte +12 V desde la placa distribuidora de las fuentes redundantes (PDB) hacia la placa base (ATX 24p + doble EPS 8p CPU) y el backplane de discos.',
+      examples: ['Distribución redundante 1+1 a través de PDB', 'Conectores de potencia de alta corriente (+12 V único)'],
+      viewer3d: 'connectors'
+    },
+    srv_hdd_1: {
+      category: 'Almacenamiento Hot-Swap · Bahía 0',
+      description: 'Unidad empresarial SAS 12 Gb/s o NVMe montada en un caddy metálico con pestillo de extracción en caliente. El backplane trasero realiza la conexión de datos y energía sin cables manuales.',
+      examples: ['HDD SAS 12 Gb/s 7.200/10.000 RPM o SSD Enterprise U.2/U.3', 'LEDs frontales: verde (actividad) y ámbar (fallo/reconstrucción)'],
+      viewer3d: 'ssd'
+    },
+    srv_hdd_2: {
+      category: 'Almacenamiento Hot-Swap · Bahía 1',
+      description: 'Segunda unidad del array frontal. Con 2 discos ya se puede crear un RAID 1 (espejo), pero con 4 unidades en RAID 5 o RAID 10 se combina alta capacidad, rendimiento y tolerancia a fallos.',
+      examples: ['Sustitución en caliente (Hot-Swap) con reconstrucción automática', 'Caddy 3.5" / 2.5" con guías antivibración'],
+      viewer3d: 'ssd'
+    },
+    srv_hdd_3: {
+      category: 'Almacenamiento Hot-Swap · Bahía 2',
+      description: 'Tercera unidad del array RAID. En RAID 5 permite tolerar el fallo de 1 disco conservando el 75 % de la capacidad bruta (6 TB útiles con 4×2 TB).',
+      examples: ['Array 4×2 TB en RAID 5 (6 TB útiles) o RAID 10 (4 TB útiles)', 'Monitorización predictiva S.M.A.R.T. desde el BMC'],
+      viewer3d: 'ssd'
+    },
+    srv_hdd_4: {
+      category: 'Almacenamiento Hot-Swap · Bahía 3',
+      description: 'Cuarta unidad del conjunto frontal. Completando las 4 bahías podemos desplegar RAID 10 (máximo rendimiento IOPS + tolerancia a fallos) o RAID 5 + Hot Spare.',
+      examples: ['RAID 10 recomendado para bases de datos y virtualización', 'Identificación visual por LED UID desde consola remota'],
+      viewer3d: 'ssd'
+    },
+    srv_psu_1: {
+      category: 'Fuente Redundante Hot-Swap · PSU 1',
+      description: 'Fuente de servidor en formato CRPS (Common Redundant Power Supply) de 800 W y eficiencia 80 Plus Platinum (>92 %). Se desliza por la trasera sin abrir la tapa y encaja en el conector blind-mate del PDB.',
+      examples: ['Módulo CRPS 800W / 1100W 80 Plus Platinum / Titanium', 'Pestaña naranja de liberación + asa metálica de extracción'],
+      viewer3d: 'server_psu'
+    },
+    srv_psu_2: {
+      category: 'Fuente Redundante 1+1 · PSU 2',
+      description: 'Segunda fuente idéntica que proporciona redundancia activa 1+1. Si falla una fuente o cae una línea eléctrica del CPD, la otra asume el 100 % de la carga sin reiniciar el servidor.',
+      examples: ['Configuración Active-Active o Active-Standby', 'Sustituible en caliente (Hot-Swap) sin corte de servicio'],
+      viewer3d: 'server_psu'
+    },
+    srv_top_cover: {
+      category: 'Cierre de Chasis 2U · Presión Térmica',
+      description: 'Tapa superior metálica con apertura rápida sin herramientas (pestillo azul). En un servidor Rack es obligatoria para mantener la presión estática del túnel de aire; muchos servidores detectan su apertura con un sensor de intrusión.',
+      examples: ['Tapa 2U con pestillo rápido y diagrama técnico interior', 'Sensor de intrusión de chasis reportado en BMC/IPMI']
+    },
+    srv_ext_bmc: {
+      category: 'Gestión Fuera de Banda · BMC / IPMI',
+      description: 'Puerto Ethernet dedicado exclusivamente al controlador BMC (iDRAC, iLO, IPMI). Funciona incluso con el servidor apagado (alimentado por standby) para abrir consola KVM remota, montar ISOs, leer sensores y encender/apagar a distancia.',
+      examples: ['Dell iDRAC · HPE iLO · Lenovo XClarity · OpenBMC', 'Siempre conectado a una VLAN aislada de gestión (Out-of-Band)']
+    },
+    srv_ext_lan: {
+      category: 'Red de Producción · Doble Enlace (Bonding)',
+      description: 'Doble cable Ethernet Cat6a conectado a los puertos LAN 1 y LAN 2 en modo agregación de enlaces (LACP 802.3ad / Bonding active-backup) hacia switches distintos para evitar puntos únicos de fallo.',
+      examples: ['Linux Bonding (bond0) · LACP 802.3ad', 'Redundancia de enlace a nivel físico y de switch']
+    },
+    srv_ext_ac_a: {
+      category: 'Acometida CPD · Rama Eléctrica PDU A',
+      description: 'Cable IEC C13 que alimenta la Fuente 1 desde la regleta de rack PDU A (conectada idealmente a un SAI/UPS principal).',
+      examples: ['Cable IEC C13 a C14 (para PDU de armario rack)', 'Rama eléctrica A independiente con monitorización de amperaje']
+    },
+    srv_ext_ac_b: {
+      category: 'Acometida CPD · Rama Eléctrica PDU B',
+      description: 'Segundo cable IEC C13 conectado a la Fuente 2 desde una segunda regleta PDU B (fase/SAI distinto). Solo conectando cada PSU a una PDU independiente existe redundancia eléctrica real.',
+      examples: ['Doble acometida PDU A + PDU B en armarios rack 42U', 'Evita caídas por mantenimiento de SAI o disparo de magnetotérmico']
     }
   };
 })(window);

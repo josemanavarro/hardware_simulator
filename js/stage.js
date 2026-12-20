@@ -346,7 +346,9 @@
       if (viewId === 'uefi_setup') {
         bgImg.style.visibility = 'hidden';
         if (osLayer) { osLayer.classList.add('hidden'); osLayer.innerHTML = ''; }
-        viewLabel.textContent = viewCfg.title;
+        viewLabel.textContent = state.equipmentId === 'server'
+          ? 'UEFI / BIOS + Controladora RAID + BMC / IPMI (Rack 2U)'
+          : viewCfg.title;
         installedLayer.innerHTML = '';
         svgLayer.innerHTML = '';
         hotspotLayer.innerHTML = '';
@@ -357,7 +359,9 @@
       if (viewId === 'os_install') {
         bgImg.style.visibility = 'hidden';
         if (uefiLayer) { uefiLayer.classList.add('hidden'); uefiLayer.innerHTML = ''; }
-        viewLabel.textContent = viewCfg.title;
+        viewLabel.textContent = state.equipmentId === 'server'
+          ? 'Instalador de SO-Linux Server 24.04 LTS (Rack 2U)'
+          : viewCfg.title;
         installedLayer.innerHTML = '';
         svgLayer.innerHTML = '';
         hotspotLayer.innerHTML = '';
@@ -392,6 +396,12 @@
         this.renderCaseInteriorView(state, installedLayer, svgLayer);
       } else if (viewId === 'case_rear') {
         this.renderCaseRearView(state, installedLayer, svgLayer, hotspotLayer, callbacks);
+      } else if (viewId === 'server_mobo') {
+        this.renderServerMoboView(state, installedLayer, svgLayer);
+      } else if (viewId === 'server_chassis') {
+        this.renderServerChassisView(state, installedLayer, svgLayer);
+      } else if (viewId === 'server_io') {
+        this.renderServerIoView(state, installedLayer, svgLayer, hotspotLayer, callbacks);
       }
 
       this.renderHotspots(state, hotspotLayer, callbacks);
@@ -847,19 +857,302 @@
       }
     },
 
+    /** Renderiza la placa base de servidor Dual-Socket SSI-EEB (Servidor Rack 2U · Fase 1). */
+    renderServerMoboView(state, installedLayer) {
+      const done = state.completedSteps;
+      const justDone = state.justInstalledStepId;
+
+      if (done.has('srv_cpu_1')) {
+        addImgPart(
+          installedLayer,
+          'assets/parts/server_cpu.png',
+          { x: 33.4, y: 24.8, w: 11.6, h: 30.2 },
+          justDone === 'srv_cpu_1' ? 'cpu-drop-anim' : ''
+        );
+      }
+      if (done.has('srv_cpu_2')) {
+        addImgPart(
+          installedLayer,
+          'assets/parts/server_cpu.png',
+          { x: 58.1, y: 24.8, w: 11.6, h: 30.2 },
+          justDone === 'srv_cpu_2' ? 'cpu-drop-anim' : ''
+        );
+      }
+
+      // SSD M.2 NVMe de arranque/hipervisor
+      if (done.has('srv_m2_boot')) {
+        addImgPart(installedLayer, 'assets/parts/m2_ssd.png', { x: 32.8, y: 66.8, w: 15.2, h: 5.2 });
+        addScrew(installedLayer, 33.2, 69.3, 0, justDone === 'srv_m2_boot');
+      }
+
+      // Módulos DDR5 ECC RDIMM instalados en las ranuras seleccionadas
+      state.installedRamSlots.forEach((slotId) => {
+        const slot = PCSim.SERVER_RAM_SLOTS.find((s) => s.id === slotId);
+        if (!slot) return;
+        const stick = document.createElement('div');
+        stick.className = 'ram-top-stick server-ecc-stick';
+        stick.style.left = `${slot.x + 0.06}%`;
+        stick.style.top = `${slot.y + 0.5}%`;
+        stick.style.width = `${slot.w - 0.12}%`;
+        stick.style.height = `${slot.h - 1.0}%`;
+        installedLayer.appendChild(stick);
+      });
+
+      // Pasta térmica sobre ambos IHS (visible hasta colocar los disipadores 2U)
+      if (done.has('srv_paste') && !done.has('srv_heatsinks')) {
+        [[39.2, 39.9], [63.9, 39.9]].forEach(([px, py]) => {
+          const dot = document.createElement('div');
+          dot.className = 'thermal-dot';
+          dot.style.left = `${px}%`;
+          dot.style.top = `${py}%`;
+          installedLayer.appendChild(dot);
+        });
+      }
+
+      // Disipadores pasivos 2U de perfil bajo
+      if (done.has('srv_heatsinks')) {
+        addImgPart(installedLayer, 'assets/parts/server_heatsink.png', { x: 32.1, y: 24.0, w: 14.2, h: 31.8 });
+        addImgPart(installedLayer, 'assets/parts/server_heatsink.png', { x: 56.8, y: 24.0, w: 14.2, h: 31.8 });
+      }
+    },
+
+    /** Renderiza el interior cenital del Chasis Rack 2U (Fases 2, 3 y cierre en Fase 5). */
+    renderServerChassisView(state, installedLayer, svgLayer) {
+      const done = state.completedSteps;
+      const justDone = state.justInstalledStepId;
+
+      // 1. Placa base SSI-EEB instalada (rotada 180° para orientar su bloque I/O hacia la trasera derecha)
+      if (done.has('srv_mobo_install')) {
+        const moboEl = addImgPart(installedLayer, 'assets/parts/server_mobo.png', { x: 44.8, y: 18.6, w: 25.0, h: 62.5 });
+        moboEl.style.transform = 'rotate(180deg)';
+      }
+
+      // 2. 10 tornillos de fijación SSI-EEB
+      if (done.has('srv_mobo_screws')) {
+        const srvScrews = [
+          [46.8, 21.8], [55.2, 21.8], [67.8, 21.8],
+          [46.8, 43.2], [55.2, 43.2], [67.8, 43.2],
+          [46.8, 63.0], [55.2, 63.0], [46.8, 79.0], [67.8, 79.0]
+        ];
+        addScrewBatch(installedLayer, srvScrews, justDone === 'srv_mobo_screws');
+      }
+
+      // 3. Muro intermedio de 4 ventiladores Hot-Swap (N+1)
+      if (done.has('srv_fan_wall')) {
+        addImgPart(installedLayer, 'assets/parts/server_fan_wall.png', { x: 34.1, y: 16.5, w: 10.0, h: 67.3 });
+      }
+
+      // 4. Deflector de aire (Air Shroud translúcido)
+      if (done.has('srv_air_shroud')) {
+        addImgPart(installedLayer, 'assets/parts/server_air_shroud.png', { x: 46.8, y: 26.5, w: 21.0, h: 38.0 });
+      }
+
+      // 5. Tarjetas en Risers horizontales (RAID / HBA y Dual 10GbE)
+      if (done.has('srv_raid_card')) {
+        addImgPart(installedLayer, 'assets/parts/server_raid_card.png?v=2', { x: 70.4, y: 64.4, w: 17.6, h: 8.4 });
+      }
+      if (done.has('srv_nic_10g')) {
+        addImgPart(installedLayer, 'assets/parts/server_nic_10g.png?v=2', { x: 70.4, y: 73.2, w: 17.6, h: 8.4 });
+      }
+
+      // 6. Fuentes redundantes 1+1 vistas desde arriba (si ya se instalaron en Fase 4)
+      if (done.has('srv_psu_1')) {
+        addImgPart(installedLayer, 'assets/parts/server_psu_redundant.png', { x: 70.6, y: 17.2, w: 18.8, h: 16.4 });
+      }
+      if (done.has('srv_psu_2')) {
+        addImgPart(installedLayer, 'assets/parts/server_psu_redundant.png', { x: 70.6, y: 34.4, w: 18.8, h: 16.4 });
+      }
+
+      // 7. Cable Mini-SAS HD (Controladora RAID -> Backplane frontal)
+      if (done.has('srv_cable_sas')) {
+        drawCable(svgLayer, {
+          d: 'M 918 492 C 885 595, 520 605, 368 470',
+          color: '#0f172a', accent: '#38bdf8', width: 8.5,
+          startPt: { x: 918, y: 492 }, endPt: { x: 368, y: 470 },
+          labelPos: { x: 640, y: 646 }, labelAnchor: { x: 640, y: 582 },
+          labelText: 'RAID → Backplane (Mini-SAS HD 4×12Gb/s)',
+          animate: justDone === 'srv_cable_sas'
+        });
+        drawPlugHead(svgLayer, 368, 470, 14, 24, '#0f172a', '#38bdf8');
+      }
+
+      // 8. Mazo de alimentación PDB (Fuentes -> Placa SSI-EEB y Backplane)
+      if (done.has('srv_cable_pdb')) {
+        drawCable(svgLayer, {
+          d: 'M 908 232 C 884 150, 816 144, 796 178',
+          color: '#1e293b', accent: '#facc15', width: 9,
+          startPt: { x: 908, y: 232 }, endPt: { x: 796, y: 178 },
+          labelPos: { x: 825, y: 88 }, labelAnchor: { x: 850, y: 152 },
+          labelText: 'PDB 1+1 → Placa SSI-EEB (+12V)',
+          animate: justDone === 'srv_cable_pdb'
+        });
+        drawPlugHead(svgLayer, 796, 178, 16, 26, '#0f172a', '#facc15');
+      }
+
+      // 9. Flujo de aire térmico en túnel (solo Modo Aprender, antes de poner la tapa)
+      if (state.showAirflow && state.mode === 'learn' && !done.has('srv_top_cover')) {
+        this.renderServerAirflowOverlay(svgLayer);
+      }
+
+      // 10. Tapa superior metálica Rack 2U
+      if (done.has('srv_top_cover')) {
+        addImgPart(installedLayer, 'assets/parts/server_top_cover.png', { x: 12.6, y: 14.0, w: 78.2, h: 72.2 });
+      }
+    },
+
+    /** Animación didáctica de flujo térmico en túnel para Servidor Rack 2U (pasillo frío → caliente). */
+    renderServerAirflowOverlay(svg) {
+      const defs = svgEl('defs');
+      [
+        { id: 'srv-cold', color: '#38bdf8' },
+        { id: 'srv-hot', color: '#f97316' }
+      ].forEach(({ id, color }) => {
+        const m = svgEl('marker', {
+          id, viewBox: '0 0 10 10', refX: 7, refY: 5,
+          markerWidth: 5.5, markerHeight: 5.5, orient: 'auto'
+        });
+        m.appendChild(svgEl('path', { d: 'M 0 1 L 9 5 L 0 9 z', fill: color }));
+        defs.appendChild(m);
+      });
+      svg.appendChild(defs);
+
+      // 4 líneas de túnel frontal (frío) → ventiladores → placa/disipadores (caliente) → trasera
+      [190, 300, 420, 530].forEach((y) => {
+        svg.appendChild(svgEl('path', {
+          d: `M 140 ${y} L 540 ${y}`,
+          class: 'airflow-path airflow-cold',
+          'marker-end': 'url(#srv-cold)'
+        }));
+        svg.appendChild(svgEl('path', {
+          d: `M 580 ${y} L 1140 ${y}`,
+          class: 'airflow-path airflow-hot',
+          'marker-end': 'url(#srv-hot)'
+        }));
+      });
+
+      const leg = svgEl('g');
+      leg.appendChild(svgEl('rect', {
+        x: 340, y: 662, width: 600, height: 34, rx: 17,
+        fill: 'rgba(15, 23, 42, 0.92)', stroke: 'rgba(148, 163, 184, 0.5)', 'stroke-width': 1.2
+      }));
+      const txt = svgEl('text', {
+        x: 640, y: 684, fill: '#f8fafc', 'font-size': 13.5, 'font-weight': '800', 'text-anchor': 'middle'
+      });
+      txt.textContent = '❄ Pasillo Frío (Frontal Hot-Swap → Ventiladores N+1)  ·  🔥 Pasillo Caliente (Trasera 2U)';
+      leg.appendChild(txt);
+      svg.appendChild(leg);
+    },
+
+    /** Renderiza los paneles frontal (Hot-Swap) y trasero (PSU 1+1, LAN, BMC) del Servidor Rack 2U. */
+    renderServerIoView(state, installedLayer, svgLayer, hotspotLayer, callbacks) {
+      const done = state.completedSteps;
+      const justDone = state.justInstalledStepId;
+
+      // 4 discos Hot-Swap en las bahías frontales (mitad superior)
+      const hddBays = [
+        { id: 'srv_hdd_1', x: 10.4 },
+        { id: 'srv_hdd_2', x: 30.3 },
+        { id: 'srv_hdd_3', x: 50.3 },
+        { id: 'srv_hdd_4', x: 70.3 }
+      ];
+      hddBays.forEach((b) => {
+        if (done.has(b.id)) {
+          addImgPart(installedLayer, 'assets/parts/server_hdd_caddy.png', { x: b.x, y: 22.0, w: 19.3, h: 21.0 });
+        }
+      });
+
+      // 2 fuentes redundantes CRPS en panel trasero (mitad inferior izquierda)
+      if (done.has('srv_psu_1')) {
+        addImgPart(installedLayer, 'assets/parts/server_psu_rear.png', { x: 9.9, y: 56.2, w: 12.6, h: 22.6 });
+      }
+      if (done.has('srv_psu_2')) {
+        addImgPart(installedLayer, 'assets/parts/server_psu_rear.png', { x: 22.9, y: 56.2, w: 12.6, h: 22.6 });
+      }
+
+      // Cables externos CPD
+      if (done.has('srv_ext_bmc')) {
+        drawCable(svgLayer, {
+          d: 'M 760 532 C 788 605, 868 638, 972 642',
+          color: '#0284c7', accent: '#38bdf8', width: 7,
+          startPt: { x: 972, y: 642 }, endPt: { x: 760, y: 532 },
+          labelPos: { x: 985, y: 618 }, labelAnchor: { x: 870, y: 626 },
+          labelText: 'VLAN Gestión → BMC / IPMI',
+          animate: justDone === 'srv_ext_bmc'
+        });
+        drawPlugHead(svgLayer, 760, 532, 18, 16, '#0369a1', '#38bdf8');
+      }
+
+      if (done.has('srv_ext_lan')) {
+        drawCable(svgLayer, {
+          d: 'M 664 532 C 658 615, 682 652, 742 668',
+          color: '#1d4ed8', accent: '#93c5fd', width: 6.5,
+          startPt: { x: 742, y: 668 }, endPt: { x: 664, y: 532 },
+          labelPos: { x: 672, y: 678 }, labelAnchor: { x: 682, y: 635 },
+          labelText: 'Switch → LAN 1+2 (Bonding)',
+          animate: justDone === 'srv_ext_lan'
+        });
+        drawCable(svgLayer, {
+          d: 'M 712 532 C 710 606, 720 645, 756 662',
+          color: '#1d4ed8', accent: '#60a5fa', width: 6,
+          startPt: { x: 756, y: 662 }, endPt: { x: 712, y: 532 },
+          animate: justDone === 'srv_ext_lan'
+        });
+        drawPlugHead(svgLayer, 664, 532, 16, 15, '#1d4ed8', '#93c5fd');
+        drawPlugHead(svgLayer, 712, 532, 16, 15, '#1d4ed8', '#60a5fa');
+      }
+
+      if (done.has('srv_ext_ac_a')) {
+        drawCable(svgLayer, {
+          d: 'M 218 522 C 190 612, 154 646, 118 666',
+          color: '#0f172a', accent: '#fb923c', width: 10,
+          startPt: { x: 118, y: 666 }, endPt: { x: 218, y: 522 },
+          labelPos: { x: 175, y: 676 }, labelAnchor: { x: 162, y: 632 },
+          labelText: 'PDU A (230V) → PSU 1',
+          animate: justDone === 'srv_ext_ac_a'
+        });
+        drawPlugHead(svgLayer, 218, 522, 24, 18, '#090d12', '#fb923c');
+      }
+
+      if (done.has('srv_ext_ac_b')) {
+        drawCable(svgLayer, {
+          d: 'M 384 522 C 394 612, 422 646, 464 666',
+          color: '#0f172a', accent: '#facc15', width: 10,
+          startPt: { x: 464, y: 666 }, endPt: { x: 384, y: 522 },
+          labelPos: { x: 410, y: 676 }, labelAnchor: { x: 416, y: 632 },
+          labelText: 'PDU B (230V) → PSU 2',
+          animate: justDone === 'srv_ext_ac_b'
+        });
+        drawPlugHead(svgLayer, 384, 522, 24, 18, '#090d12', '#facc15');
+      }
+
+      // Botón interactivo de encendido cuando toda la acometida CPD está completa
+      const allSrvExtDone = ['srv_ext_bmc', 'srv_ext_lan', 'srv_ext_ac_a', 'srv_ext_ac_b'].every((id) => done.has(id));
+      if (allSrvExtDone) {
+        const btnPower = document.createElement('button');
+        btnPower.type = 'button';
+        btnPower.className = 'action-spot power-btn';
+        btnPower.style.left = '76%';
+        btnPower.style.top = '11%';
+        btnPower.textContent = '⏻ Encender Servidor 2U (UEFI / RAID / BMC)';
+        btnPower.addEventListener('click', () => callbacks.onPowerOnPc());
+        hotspotLayer.appendChild(btnPower);
+      }
+    },
+
     /**
      * Genera las zonas destino interactivas (`hotspot`) solo para los pasos pendientes
      * y desbloqueados de la vista actual, adaptando visibilidad según nivel y modo
      * (en Modo Examen se reducen o eliminan las pistas visuales).
      */
     renderHotspots(state, hotspotLayer, callbacks) {
-      const phase = PCSim.PHASES[state.currentPhaseIndex];
+      const phases = PCSim.getPhases ? PCSim.getPhases(state.equipmentId) : PCSim.PHASES;
+      const phase = phases[state.currentPhaseIndex];
+      if (!phase) return;
       const level = PCSim.LEVELS[state.levelId];
       const selectedId = state.selectedPartId;
       const done = state.completedSteps;
 
       // Determinar qué pasos están pendientes Y desbloqueados en la vista actual
-      // (evita que pasos bloqueados como tornillos o disipador tapen los clics del paso actual)
       const visibleSteps = phase.steps.filter((s) => {
         if (done.has(s.id)) return false;
         if (s.subView && s.subView !== state.currentView) return false;
@@ -867,7 +1160,6 @@
         return unlocked;
       });
 
-      // En Modo Examen se ocultan etiquetas y resaltados de ayuda
       const effectiveGuideMode = state.mode === 'exam'
         ? (state.levelId === 'fpb' ? 'subtle' : 'hidden')
         : level.guideMode;
@@ -876,12 +1168,17 @@
         effectiveGuideMode === 'full' ? 'guide-full' :
         effectiveGuideMode === 'subtle' ? 'guide-subtle' : 'guide-hidden';
 
-      // Caso especial: Ranuras RAM en Fase 2 cuando hay un paso RAM seleccionado o disponible
+      // Caso especial: Ranuras RAM en Fase de placa base (PC ATX o Servidor Rack 2U)
       const selectedStep = visibleSteps.find((s) => s.id === selectedId);
       const anyRamVisible = visibleSteps.some((s) => s.ramSlotStep);
+      const isRamHinted = state.hintStepId && (
+        state.hintStepId === 'ram_1' || state.hintStepId === 'ram_2' ||
+        state.hintStepId === 'srv_ram_ecc_1' || state.hintStepId === 'srv_ram_ecc_2'
+      );
 
-      if (phase.id === 'motherboard' && anyRamVisible && (selectedStep?.ramSlotStep || !selectedStep)) {
-        PCSim.RAM_SLOTS.forEach((slot) => {
+      if ((phase.id === 'motherboard' || phase.id === 'srv_mobo') && anyRamVisible && (selectedStep?.ramSlotStep || !selectedStep)) {
+        const ramSlots = PCSim.getRamSlots ? PCSim.getRamSlots(state.equipmentId) : PCSim.RAM_SLOTS;
+        ramSlots.forEach((slot) => {
           if (state.installedRamSlots.includes(slot.id)) return;
           const hs = document.createElement('div');
           let cls = 'hotspot ';
@@ -894,9 +1191,7 @@
           } else {
             cls += 'guide-hidden';
           }
-          if (state.hintStepId && selectedStep?.ramSlotStep && slot.dualRecommended) {
-            cls += ' hint-flash';
-          } else if (state.hintStepId && (state.hintStepId === 'ram_1' || state.hintStepId === 'ram_2') && slot.dualRecommended) {
+          if ((state.hintStepId && selectedStep?.ramSlotStep && slot.dualRecommended) || (isRamHinted && slot.dualRecommended)) {
             cls += ' hint-flash';
           }
           hs.className = cls;
@@ -904,11 +1199,12 @@
           hs.style.top = `${slot.y}%`;
           hs.style.width = `${slot.w}%`;
           hs.style.height = `${slot.h}%`;
+          hs.style.zIndex = selectedStep?.ramSlotStep ? '20' : '8';
           hs.dataset.ramSlot = slot.id;
 
-          if (effectiveGuideMode === 'full' && (selectedStep?.ramSlotStep || state.hintStepId === 'ram_1' || state.hintStepId === 'ram_2')) {
+          if (effectiveGuideMode === 'full' && (selectedStep?.ramSlotStep || isRamHinted)) {
             const lbl = document.createElement('span');
-            lbl.className = `hotspot-label${slot.id === 'A2' || slot.id === 'B2' ? ' label-below' : ''}`;
+            lbl.className = `hotspot-label${slot.id === 'A2' || slot.id === 'B2' || slot.id === 'C1' ? ' label-below' : ''}`;
             lbl.textContent = slot.id;
             lbl.style.fontSize = '9.5px';
             lbl.style.padding = '2px 5px';
@@ -930,24 +1226,27 @@
         const isHinted = state.hintStepId === step.id;
         const showGuide = isSelected || isHinted;
 
-        const hs = document.createElement('div');
-        hs.className = `hotspot ${showGuide ? guideClass : 'guide-hidden'}${isHinted ? ' hint-flash' : ''}`;
-        hs.style.left = `${step.target.x}%`;
-        hs.style.top = `${step.target.y}%`;
-        hs.style.width = `${step.target.w}%`;
-        hs.style.height = `${step.target.h}%`;
-        hs.style.zIndex = isSelected ? '12' : '5';
-        hs.dataset.stepTarget = step.id;
+        const targets = [step.target].concat(Array.isArray(step.extraTargets) ? step.extraTargets : []);
+        targets.forEach((tgt) => {
+          const hs = document.createElement('div');
+          hs.className = `hotspot ${showGuide ? guideClass : 'guide-hidden'}${isHinted ? ' hint-flash' : ''}`;
+          hs.style.left = `${tgt.x}%`;
+          hs.style.top = `${tgt.y}%`;
+          hs.style.width = `${tgt.w}%`;
+          hs.style.height = `${tgt.h}%`;
+          hs.style.zIndex = isSelected ? '15' : '5';
+          hs.dataset.stepTarget = step.id;
 
-        if ((effectiveGuideMode === 'full' && showGuide) || isHinted) {
-          const lbl = document.createElement('span');
-          lbl.className = `hotspot-label${step.target.y < 24 ? ' label-below' : ''}`;
-          lbl.textContent = step.target.label;
-          hs.appendChild(lbl);
-        }
+          if ((effectiveGuideMode === 'full' && showGuide) || isHinted) {
+            const lbl = document.createElement('span');
+            lbl.className = `hotspot-label${tgt.y < 24 ? ' label-below' : ''}`;
+            lbl.textContent = tgt.label;
+            hs.appendChild(lbl);
+          }
 
-        this.bindDropAndClick(hs, (partId) => callbacks.onTargetInteract(partId, { targetStepId: step.id }), state);
-        hotspotLayer.appendChild(hs);
+          this.bindDropAndClick(hs, (partId) => callbacks.onTargetInteract(partId, { targetStepId: step.id }), state);
+          hotspotLayer.appendChild(hs);
+        });
 
         // Trampa didáctica del HDMI integrado en placa base (Fase 7)
         if (step.trapTarget) {

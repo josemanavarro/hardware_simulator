@@ -18,7 +18,7 @@
 * **5 modos de trabajo independientes**:
   * 🟦 **APRENDER**: montaje guiado en **9 fases** con autoguardado automático en `localStorage`, **Modo Pizarra Digital (`📺 Pizarra`)**, **Modo Daltonismo (`👁 Daltonismo`)**, fichas didácticas ampliadas, ejemplos comerciales actuales, botón de pistas, instrucciones paso a paso, **vista ampliada de inspección y orientación de cabezales/conectores al colocar cables**, **guía interactiva e imprimible de conectores, voltajes (ATX/AC/DC) y señales de información** (`⚡ Conectores y voltajes`), **animación didáctica de flujo de aire térmico (`🌬 Flujo aire`)**, **Monitor de Sensores, Temperaturas y Benchmarks (`📊 Benchmarks`)**, **Centro de Estudio (`📚 Estudio y Test`: Glosario buscable + Banco de 50 preguntas tipo test + Progreso Global y Tiempo de Estudio)**, **Reto de Compatibilidad Hardware** (6 presupuestos reales), asistente completo de **instalación y laboratorio en terminal de SO-Linux 24.04 LTS**, animaciones de colocación y **visor 3D interactivo 360°** para los **9 componentes clave**.
   * 🟨 **EXAMEN (Criterios de Evaluación Andalucía + PDF/CSV Moodle + SCORM 1.2 + Verificador Docente)**: evaluación cronometrada con variaciones aleatorias por intento (ángulos, orden inicial Boot UEFI y subred IPv4 en ASIR), sin instrucciones ni salto de fase y con navegación secuencial estricta. Califica **cada Criterio de Evaluación oficial de la normativa andaluza (BOJA)**, registra el **tiempo de estudio acumulado** del alumno, envía automáticamente la nota y el tiempo de uso a **Moodle vía SCORM 1.2**, y permite descargar el **informe PDF oficial**, exportar **CSV / copiar resumen CE** y comprobar la autenticidad del código `HWSIM-...` offline mediante **`verificador.html`**.
-  * 🟧 **EXPLORAR**: banco interactivo con **12 fichas técnicas**, puntos clicables (*hotspots*) sobre los renders, guía visual para interpretar etiquetas de memoria RAM (tipo, frecuencia/PC5, latencias `CL`, voltaje JEDEC vs XMP/EXPO, ECC), preguntas rápidas de autoevaluación y acceso al **visor 3D 360°**.
+  * 🟧 **EXPLORAR**: banco interactivo con **14 fichas técnicas** (PC ATX y Servidor Rack 2U: Placa Dual-Socket SSI-EEB y Fuente Redundante CRPS), puntos clicables (*hotspots*) sobre los renders, guía visual para interpretar etiquetas de memoria RAM (tipo, frecuencia/PC5, latencias `CL`, voltaje JEDEC vs XMP/EXPO, ECC), preguntas rápidas de autoevaluación y acceso al **visor 3D 360°** (11 modelos).
   * 🟥 **AVERÍAS (Taller de Diagnóstico)**: modo independiente con **7 averías reales de taller** (sin corriente, RAM mal asentada, `CPU_PWR` desconectado, vídeo en placa vs GPU, sobrecalentamiento 98 °C, arranque UEFI/SATA y red/UFW en ASIR), con **pitidos POST sintéticos (Web Audio API)**, los 4 LEDs **EZ-Debug** (`CPU`, `DRAM`, `VGA`, `BOOT`) e inspección por zonas.
   * 🟩 **CALC. PSU/SAI (Taller Eléctrico)**: calculadora interactiva de potencia por raíles (`+12 V` vs `+5 V/+3,3 V`), margen transitorio ATX 3.1, eficiencia **80 Plus** (*Standard / Bronze / Gold / Platinum*), coste eléctrico anual y dimensionado de **SAI / UPS (`W → VA`, autonomía en minutos y PFC Activo)**.
 * **3 niveles de dificultad seleccionables**:
@@ -50,8 +50,8 @@
 8. **Configuración UEFI / BIOS**: pestañas `Main` (fecha y hora), `Boot` (secuencia de arranque y `CSM`), `Security` (`Secure Boot`, `TPM 2.0`, contraseña de administrador), `Advanced` (`VT-x / AMD-V` y `VT-d / IOMMU`) y guardado con `F10` (reinicia arrancando el instalador USB).
 9. **Instalación y Verificación de SO-Linux 24.04 LTS**: asistente interactivo de 7 pasos — idioma/teclado/zona horaria, red cableada `enp3s0` (DHCP o IPv4 estática CIDR), aplicaciones y servicios (`OpenSSH`, utilidades de red, KVM), particionado GPT sobre `/dev/nvme0n1` y `/dev/sda` con `LVM` / `LUKS` / `RAID 1`, cuenta de usuario, instalación animada, arranque **GNU GRUB 2.12 UEFI** y **mini-terminal interactiva** progresiva (FPB: `lsblk`, `ip a`; SMR: `+ free -h` y 2ª cuenta `sudo adduser`; ASIR: `+ systemctl status ssh`, `sudo adduser`, `ufw enable/allow 22/tcp`, `ss -tulpn`, `chmod`, `ping`, `cat /etc/fstab`, `htop`).
 
-### 🧊 Componentes con Visor 3D interactivo 360° (9 modelos)
-Placa Base ATX · Procesador (CPU) · Memoria RAM DDR5 · Disipador CPU · Tarjeta Gráfica (GPU) · SSD M.2 NVMe · Disco Duro / SSD SATA 2.5" · **Fuente Modular ATX 3.1 (PSU)** · **Comparativa de Conectores de Potencia (ATX 24p / EPS 4+4 / PCIe 6+2 / 12V-2x6)**.
+### 🧊 Componentes con Visor 3D interactivo 360° (11 modelos)
+Placa Base ATX · **Placa Base Servidor Dual-Socket SSI-EEB** · Procesador (CPU) · Memoria RAM DDR5 · Disipador CPU · Tarjeta Gráfica (GPU) · SSD M.2 NVMe · Disco Duro / SSD SATA 2.5" · Fuente Modular ATX 3.1 (PSU) · **Fuente Redundante Hot-Swap CRPS 800 W (2U)** · Comparativa de Conectores de Potencia (ATX 24p / EPS 4+4 / PCIe 6+2 / 12V-2x6).
 
 ---
 
@@ -122,10 +122,11 @@ Esta es la opción recomendada para aulas con Moodle, porque registra de forma a
 * **Modo independiente `AVERÍAS` (`js/troubleshoot.js`):** 7 casos guiados de diagnóstico y reparación (sin corriente, RAM mal asentada, `CPU_PWR`, vídeo en placa vs GPU, sobrecalentamiento a 98 °C, arranque UEFI/SATA y red/UFW en ASIR) con pitidos POST sintéticos (`Web Audio API`) y los 4 LEDs EZ-Debug (`CPU`, `DRAM`, `VGA`, `BOOT`).
 * **Modo independiente `CALC. PSU/SAI` (`js/psu-calc.js`):** configurador de componentes con desglose `+12 V` vs `+5 V/+3,3 V`, recomendación ATX 3.1, eficiencia **80 Plus**, coste eléctrico anual y dimensionado de **SAI / UPS** (`VA = W / cos φ`, autonomía y PFC Activo).
 * **Monitor de Sensores y Benchmarks (`js/benchmarks.js`, solo Modo Aprender):** comparativas SVG interactivas de RAM Dual vs Single Channel, NVMe vs SATA vs HDD y curvas térmicas Aire vs Líquida AIO 240 mm con flujo obstruido.
-* **Centro de Estudio (`js/study-hub.js`, solo Modo Aprender):** glosario técnico buscable (32 términos con acceso al Visor 3D), **banco de 50 preguntas tipo test** (FPB/SMR/ASIR) y panel de **Progreso Global y Tiempo de Estudio**.
+* **Centro de Estudio (`js/study-hub.js`, solo Modo Aprender):** glosario técnico buscable (36 términos con acceso al Visor 3D de PC y Servidor 2U), **banco de 50 preguntas tipo test** (FPB/SMR/ASIR) y panel de **Progreso Global y Tiempo de Estudio**.
 * **Laboratorio terminal SO-Linux ampliado (`js/os-installer.js`):** en **SMR** añade creación y comprobación de segunda cuenta de usuario (`sudo adduser`, `id`, `groups`); en **ASIR** añade cortafuegos `ufw` (`enable`, `allow 22/tcp`, `status`), puertos (`ss -tulpn`), permisos (`chmod`), `ls -l`, `cat /etc/fstab`, `ip r`, `ping` y `htop`.
 * **Integración SCORM 1.2 + Tiempo de uso (`js/scorm.js`, `imsmanifest.xml`):** seguimiento continuo del tiempo real de estudio por modo y envío automático de calificación (0–10) y dedicación a Moodle (también incluido en PDF/CSV).
-* **Pantalla de inicio simplificada en 2 pasos (`#difficulty-modal`):** selector compacto de nivel (`FP Básica / SMR / ASIR`) con desplegable técnico opcional y lanzador protagonista de actividades (*Montar y Aprender*, *Modo Examen*, *Explorar piezas*, *Taller de Averías*, *Compatibilidad* y *Calc. PSU / SAI*).
+* **Motor Multi-Equipo — PC Sobremesa ATX (9 fases) y Servidor Rack 2U (7 fases):** selector de plataforma en el lanzador inicial, barra superior y Modo Examen. El **Servidor Rack 2U** incluye placa Dual-Socket SSI-EEB, memoria DDR5 ECC RDIMM equilibrada (NUMA), disipadores pasivos 2U, muro de 4 ventiladores Hot-Swap N+1, deflector *Air Shroud*, Risers PCIe (Controladora RAID/HBA y Dual 10GbE SFP+), cableado Mini-SAS HD/PDB, 4 discos Hot-Swap frontales, fuentes redundantes 1+1 CRPS (PDU A + PDU B), puerto dedicado **BMC / IPMI**, flujo térmico en túnel, configuración **UEFI + RAID Hardware + IP BMC** e instalación de **SO-Linux Server 24.04 LTS** con calificación BOJA y PDF/CSV.
+* **Pantalla de inicio simplificada en 2 pasos (`#difficulty-modal`):** selector compacto de equipo y nivel (`FP Básica / SMR / ASIR`) con desplegable técnico opcional y lanzador protagonista de actividades (*Montar y Aprender*, *Modo Examen*, *Explorar piezas*, *Taller de Averías*, *Compatibilidad* y *Calc. PSU / SAI*).
 * **Accesibilidad avanzada:** botón **`👁 Daltonismo`** en barra superior (paleta Okabe-Ito azul/naranja, tramas geométricas y símbolos en toda la interfaz: hotspots, acordeón, alfombrilla, toasts, ruleta/cables, flujo térmico, quizzes, voltajes, particiones y gráficas), foco de teclado `:focus-visible` y mejoras responsive en pantallas de portátil/pizarra.
 * **Mejora visual de assets y Visor 3D (`assets/`, `js/viewer3d.js`):** los 3 escenarios 16:9 realzados en nitidez y contraste (sin alterar geometría), limpieza de canal alfa en `io_shield.png` y `cable_atx24.png`, optimización de `motherboard.png` (de 628 KB a 86 KB), **8 nuevos renders PNG fotorrealistas** para los cables internos, render PNG del **SAI / UPS** (`ups_sai.png`) y **rediseño escultórico de los 9 modelos 3D** (sin bordes tipo caja, con aletas físicas de aluminio, heatpipes y cables cilíndricos, iluminación de estudio y división real `4+4` / `6+2`).
 
@@ -164,22 +165,22 @@ Esta es la opción recomendada para aulas con Moodle, porque registra de forma a
 │   ├── phases.js               # Definición de las 9 fases, 43 pasos, dependencias y coordenadas
 │   ├── cable-connectors.js     # Renderizados SVG detallados, orientación cara a cara y guía de voltajes/señales de los 14 conectores
 │   ├── learn-details.js        # Fichas ampliadas y ejemplos comerciales modernos
-│   ├── viewer3d.js             # Motor 3D multi-pieza 360° (9 componentes y conectores)
+│   ├── viewer3d.js             # Motor 3D multi-pieza 360° (11 componentes PC y Servidor 2U)
 │   ├── uefi.js                 # Simulador interactivo de UEFI / BIOS (Fase 8)
 │   ├── os-installer.js         # Asistente de instalación, GRUB y laboratorio terminal SO-Linux 24.04 LTS (Fase 9)
 │   ├── compatibility.js        # Reto de Compatibilidad Hardware (6 casos de presupuestos)
-│   ├── explore.js              # Modo Explorar (12 fichas, hotspots, etiquetas RAM y quizzes)
+│   ├── explore.js              # Modo Explorar (14 fichas PC + Servidor 2U, hotspots, etiquetas RAM y quizzes)
 │   ├── troubleshoot.js         # Modo Averías (7 casos con pitidos POST, LEDs EZ-Debug e inspección)
 │   ├── psu-calc.js             # Modo Calculadora PSU, eficiencia 80 Plus y dimensionado SAI/UPS
 │   ├── benchmarks.js           # Monitor de sensores, temperaturas y benchmarks (solo Modo Aprender)
-│   ├── study-hub.js            # Glosario buscable (32 términos), banco de 50 preguntas test y Progreso Global (solo Aprender)
+│   ├── study-hub.js            # Glosario buscable (36 términos), banco de 50 preguntas test y Progreso Global (solo Aprender)
 │   ├── pdf-report.js           # Generador PDF 1.4 vectorial, CSV y verificación HWSIM offline
 │   ├── stage.js                # Motor visual del escenario, capas de modos, flujo térmico y cables SVG
 │   └── app.js                  # Controlador principal, 5 modos, cronómetro, accesibilidad y estado
 └── assets/
     ├── logo-retro-pc.svg   # Logotipo retro vectorial (también usado como favicon)
-    ├── stages/             # 3 escenarios base calibrados (torre, placa cenital, trasera)
-    └── parts/              # 26 renders PNG transparentes optimizados (componentes, cables internos/externos y SAI/UPS)
+    ├── stages/             # 6 escenarios base calibrados 16:9 (3 PC ATX + 3 Servidor Rack 2U)
+    └── parts/              # 39 renders PNG transparentes optimizados (26 PC ATX/cables/SAI + 13 Servidor Rack 2U)
 ```
 
 ---

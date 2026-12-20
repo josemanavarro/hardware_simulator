@@ -247,12 +247,14 @@
    * Estado inicial, evaluación de criterios y autocompletado
    * -------------------------------------------------------------------------- */
 
-  function createInitialState(levelId, examOverrides = null) {
+  function createInitialState(levelId, examOverrides = null, equipmentId = 'pc') {
     const cfg = PCSim.LEVELS[levelId].os;
+    const isServer = equipmentId === 'server';
     const targetSubnet = (examOverrides && examOverrides.asirTargetSubnet && cfg.requireStaticIp)
       ? { ...examOverrides.asirTargetSubnet }
       : null;
     return {
+      isServer,
       activeStep: 'locale',
       // 1. Idioma y teclado
       language: 'en_US',
@@ -269,10 +271,10 @@
       dns: '',
       netValidated: false,
       // 3. Software
-      profile: 'minimal', // 'desktop' | 'minimal' | 'server'
+      profile: isServer ? 'server' : 'minimal', // 'desktop' | 'minimal' | 'server'
       pkgOffice: false,
       pkgUpdatesDrivers: false,
-      pkgSsh: false,
+      pkgSsh: isServer,
       pkgNetTools: false,
       pkgVirt: false,
       softwareValidated: false,
@@ -448,7 +450,7 @@
       : 'DHCP';
     const sshTxt = os.pkgSsh ? ' · SSH' : '';
     const userTxt = os.username ? ` · ${os.username}` : '';
-    return `SO-Linux 24.04 (${partTxt}${advTags ? ' [' + advTags + ']' : ''} · ${netTxt}${sshTxt}${userTxt})`;
+    return `${os.isServer ? 'SO-Linux Server 24.04' : 'SO-Linux 24.04'} (${partTxt}${advTags ? ' [' + advTags + ']' : ''} · ${netTxt}${sshTxt}${userTxt})`;
   }
 
   /* --------------------------------------------------------------------------
@@ -873,7 +875,7 @@
     if (os.activeStep === 'locale') {
       return `
         <div class="os-step-head">
-          <h2>1. Bienvenido a SO-Linux 24.04 LTS</h2>
+          <h2>1. Bienvenido a ${os.isServer ? 'SO-Linux Server 24.04 LTS (Rack 2U)' : 'SO-Linux 24.04 LTS'}</h2>
           <p>Selecciona el idioma del sistema, la distribución de teclado físico y la zona horaria del equipo.</p>
         </div>
         ${showGuide ? `<div class="os-guide-banner">💡 <strong>Guía FP Básica:</strong> elige <strong>Español (España)</strong>, teclado <strong>Español (ES)</strong> y zona horaria <strong>Europe/Madrid</strong>, y pulsa <em>Aplicar y continuar</em>.</div>` : ''}

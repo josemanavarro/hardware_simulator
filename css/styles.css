@@ -1656,7 +1656,83 @@ html, body {
   color: #64748b;
 }
 
-/* Paso 1: Selector compacto de nivel en barra horizontal */
+/* Paso 1: Selector compacto de equipo (PC ATX / Servidor Rack 2U) + nivel */
+.equipment-segment-bar {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.equipment-card {
+  text-align: left;
+  background: #f8fafc;
+  border: 2px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 9px 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: inherit;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.equipment-card:hover {
+  border-color: #38bdf8;
+  background: #f0f9ff;
+}
+
+.equipment-card.selected {
+  border-color: #164b7d;
+  background: #eff6ff;
+  box-shadow: 0 0 0 3px rgba(38, 100, 158, 0.18);
+}
+
+.equipment-card.selected .level-check {
+  background: #164b7d;
+  border-color: #164b7d;
+  color: #ffffff;
+}
+
+.eq-icon {
+  font-size: 22px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.eq-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.eq-meta strong {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.eq-meta span {
+  font-size: 11.5px;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.equipment-indicator-btn {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(125, 211, 252, 0.4);
+}
+
+.ram-top-stick.server-ecc-stick {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 48%, #334155 100%);
+  border: 1px solid #60a5fa;
+  box-shadow: 0 0 6px rgba(59, 130, 246, 0.45);
+}
+
 .level-segment-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2341,6 +2417,7 @@ html, body {
 
 @media (max-width: 760px) {
   .bios-grid { grid-template-columns: 1fr; }
+  .equipment-segment-bar { grid-template-columns: 1fr; }
   .level-segment-bar { grid-template-columns: 1fr; }
   .level-features { grid-template-columns: 1fr; }
   .action-primary-grid { grid-template-columns: 1fr; }

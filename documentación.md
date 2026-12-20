@@ -38,22 +38,22 @@ simulador-pc-moderno/
 │   ├── phases.js               # 5. 9 fases, 43 pasos, iconos SVG y ranuras RAM (PCSim.PHASES, CABLE_ICONS, RAM_SLOTS)
 │   ├── cable-connectors.js     # 6. Catálogo, renderizados SVG y ficha eléctrica/señal de 14 conectores + raíles ATX (PCSim.CableConnectors)
 │   ├── learn-details.js        # 7. Fichas ampliadas y ejemplos comerciales del Modo Aprender (PCSim.LEARN_DETAILS)
-│   ├── viewer3d.js             # 8. Motor 3D CSS 360° con 9 modelos multi-pieza (PCSim.Viewer3D)
+│   ├── viewer3d.js             # 8. Motor 3D CSS 360° con 11 modelos multi-pieza (PCSim.Viewer3D)
 │   ├── uefi.js                 # 9. Simulador UEFI/BIOS de Fase 8 (PCSim.UEFI)
 │   ├── os-installer.js         # 10. Simulador de instalación SO-Linux 24.04 LTS + laboratorio terminal (PCSim.OSInstaller)
 │   ├── compatibility.js        # 11. Reto de Compatibilidad Hardware con 6 casos prácticos (PCSim.Compatibility)
-│   ├── explore.js              # 12. Modo Explorar con 12 fichas, hotspots y mini-tests (PCSim.Explore)
+│   ├── explore.js              # 12. Modo Explorar con 14 fichas (PC + Servidor 2U), hotspots y mini-tests (PCSim.Explore)
 │   ├── troubleshoot.js         # 13. Modo Averías independiente con 7 casos, pitidos POST y LEDs EZ-Debug (PCSim.Troubleshoot)
 │   ├── psu-calc.js             # 14. Modo Calculadora PSU, raíles +12 V, 80 Plus y SAI/UPS (PCSim.PsuCalc)
 │   ├── benchmarks.js           # 15. Monitor de sensores, temperaturas y benchmarks solo en Modo Aprender (PCSim.Benchmarks)
-│   ├── study-hub.js            # 16. Glosario buscable (32 términos), 50 preguntas test y Progreso Global solo en Aprender (PCSim.StudyHub)
+│   ├── study-hub.js            # 16. Glosario buscable (36 términos), 50 preguntas test y Progreso Global solo en Aprender (PCSim.StudyHub)
 │   ├── pdf-report.js           # 17. Generador binario PDF 1.4, CSV (con tiempo de estudio) y verificador HWSIM offline (PCSim.PdfReport)
 │   ├── stage.js                # 18. Motor de renderizado 16:9, capas de modos, flujo térmico y hotspots (PCSim.Stage)
 │   └── app.js                  # 19. Controlador principal, 5 modos, accesibilidad, eventos y ciclo de vida
 └── assets/
     ├── logo-retro-pc.svg       # Logotipo SVG (cabecera, modal bienvenida y favicon)
-    ├── stages/                 # 3 fondos 16:9 calibrados
-    └── parts/                  # 26 PNG transparentes optimizados (componentes, todos los cables internos/externos y SAI/UPS)
+    ├── stages/                 # 6 fondos 16:9 calibrados (3 PC ATX + 3 Servidor Rack 2U)
+    └── parts/                  # 39 PNG transparentes optimizados (26 PC ATX/cables/SAI + 13 Servidor Rack 2U)
 ```
 
 ### Grafo de dependencias entre módulos
@@ -108,13 +108,14 @@ renderAll()
 ## 4. Referencia detallada módulo por módulo
 
 ### 4.1 `js/config.js`
+- **`PCSim.EQUIPMENTS`**: catálogo multi-equipo con `pc` (*PC Sobremesa ATX*, 9 fases) y `server` (*Servidor Rack 2U*, 7 fases).
 - **`PCSim.LEVELS`**: diccionario con claves `fpb`, `smr`, `asir`. Controla:
   - Ayudas visuales: `guideMode` (`'full' | 'subtle' | 'hidden'`), `showAlignCue`.
   - Validaciones técnicas: `requireDualChannel`, `requireGpuVideo`, `requireIoShieldFirst`, `fpanelMode` (`'block' | 'pairs' | 'pins'`), `requirePowerOrder`.
   - Parámetros UEFI (`level.uefi`): `highlightTargets`, `allowAutoClock`, `requireBootSecondNvme`, `requireCsmDisabled`, `requireTpm`, `requireAdminPass`, `minPassLen`, `requireStrongPass`, `requireIommu`, `clockToleranceMin`.
   - Parámetros SO-Linux (`level.os`): `showGuides`, `allowGuidedPartition`, `requireNvmeTarget`, `requireSeparateHome`, `minEfiMb`, `minRootGb`, `minSwapGb`, `minHomeGb`, `requireStaticIp`, `requireSshServer`, `requireAdminTools`, `requireThirdPartyUpdates`, `requireLvmOrLuks`, `verifyCommands[]`, `minUserPassLen`, `requireStrongUserPass`, `forbidAutoLogin`.
   - *Nota:* la propiedad `examPenaltyPerMistake` existe en `PCSim.LEVELS` por compatibilidad histórica, pero el motor actual de calificación de exámenes utiliza los baremos específicos de `PCSim.Curriculum.DATA[levelId].scoring`.
-- **`PCSim.VIEWS`**: metadatos de las 5 vistas (`case_interior`, `motherboard_top`, `case_rear`, `uefi_setup`, `os_install`), incluyendo título del HUD y ruta de imagen de fondo.
+- **`PCSim.VIEWS`**: metadatos de las 8 vistas (`case_interior`, `motherboard_top`, `case_rear`, `server_mobo`, `server_chassis`, `server_io`, `uefi_setup`, `os_install`), incluyendo título del HUD y ruta de imagen de fondo.
 
 ### 4.2 `js/curriculum-andalucia.js`
 - **`PCSim.Curriculum.DATA`**: definición curricular oficial BOJA para `fpb` (Mód. 3029), `smr` (Mód. 0221) y `asir` (Mód. 0371). Cada nivel tiene **8 criterios** (incluyendo el criterio de instalación de SO-Linux: `RA3.e` en FPB, `RA4.a/c` en SMR y `RA3.d/e` en ASIR) cuya suma de `weight` es **100**.
@@ -148,6 +149,8 @@ renderAll()
 | 8. Configuración UEFI/BIOS | `uefi` | `uefi_setup` | `uefi_datetime` *(tab `main`)*, `uefi_boot` *(tab `boot`)*, `uefi_security` *(tab `security`)*, `uefi_virtualization` *(tab `advanced`)*, `uefi_save` *(action `save`, req: los 4 anteriores; al guardar pasa a Fase 9)* |
 | 9. Instalación de SO-Linux | `os_install` | `os_install` | `os_locale` *(idioma/teclado/zona)*, `os_network` *(red `enp3s0`)*, `os_software` *(perfil y paquetes)*, `os_partitions` *(particiones GPT + LVM/LUKS/RAID1)*, `os_account` *(cuenta y hostname)*, `os_install` *(resumen e instalación)*, `os_verify` *(GRUB UEFI + terminal de verificación)* |
 
+- **`PCSim.SERVER_RAM_SLOTS` y `PCSim.SERVER_PHASES`**: perfil completo del **Servidor Rack 2U** (7 fases · 38 pasos totales: `srv_mobo` Dual-Socket SSI-EEB + DDR5 ECC NUMA, `srv_chassis` ventilación túnel N+1 + Air Shroud, `srv_expansion` Risers RAID/10GbE + Mini-SAS HD/PDB, `srv_hotswap` 4 discos Hot-Swap + 2× PSU 800 W 1+1, `srv_cpd` cierre 2U + BMC/IPMI + LAN Bonding + PDU A/B, `uefi` con Controladora RAID Hardware y red BMC, y `os_install` SO-Linux Server 24.04 LTS). Exporta helpers `PCSim.getPhases(equipmentId)` y `PCSim.getRamSlots(equipmentId)`.
+
 ### 4.5 `js/cable-connectors.js`
 - **`PCSim.CableConnectors`**: catálogo y generador de renderizados SVG (`viewBox="0 0 220 220"`, centrados en `110,110`) para el paso intermedio de inspección y orientación de cables y para la guía eléctrica/de señal del Modo Aprender.
 - Cubre **14 cables** indexados por `step.id` (clasificados en **5 de alimentación**, **4 de solo información/datos** y **5 mixtos de energía + información/control**):
@@ -165,7 +168,7 @@ renderAll()
 ### 4.7 `js/viewer3d.js`
 - **`PCSim.Viewer3D`**: motor CSS 3D esculpido (`transform-style: preserve-3d`) alojado en `#viewer3d-modal` (con iluminación focal de estudio y sombra de base en `.viewer3d-arena`, sin aristas tipo caja de alambre).
 - Primitivas internas: `createBox()` (prisma de 6 caras con sombreado direccional suave), `createPlane()`, `createCylinderZ()` (12 segmentos), `createTube()` (tubos cilíndricos orientables en cualquier eje para heatpipes de cobre, cables trenzados y palanca LGA), `createFinStack()` (pilas reales de aletas metálicas separadas por aire) y `createFan3D()` (cavidad profunda multi-aro con rotor animado de 9 aspas e IDs SVG únicos + rejilla circular opcional en PSU).
-- **9 modelos detallados en `MODELS`:** `mobo` (VRM multi-aleta + palanca LGA + clips DDR5 + M.2 shield + condensadores dorados), `cpu` (IHS cruciforme biselado + muescas laterales + SMD), `ram` (disipador alado + barra RGB difusora), `cooler` (11 aletas físicas + 4 heatpipes cilíndricos de cobre con 8 tapas + cable PWM cilíndrico), `gpu` (aletas físicas + 4 heatpipes cobre + shroud biselado + barra LED + 2 ventiladores profundos), `m2` (pistas PCB cobre + dedos dorados M-Key + collarín), `ssd` (carcasa aluminio cepillado biselada + Torx + roscas M3 latón + SATA en L), `psu` (toma IEC C14 3D con 3 pines latón + interruptor rojo 0/I + bloques modulares 3D + rejilla elevada) y `connectors` (24 pines reales en ATX, división física `4+4` vs `6+2`, `4 SENSE` en `12V-2x6` y mazos cilíndricos de cables traseros).
+- **11 modelos detallados en `MODELS`:** `mobo` (VRM multi-aleta + palanca LGA + clips DDR5 + M.2 shield + condensadores dorados), `server_mobo` (placa Dual-Socket SSI-EEB con 2×LGA + backplates, 16×DDR5 ECC azul/negro, 2×VRM, 3×PCIe x16, chip BMC y puerto IPMI), `cpu` (IHS cruciforme biselado + muescas laterales + SMD), `ram` (disipador alado + barra RGB difusora), `cooler` (11 aletas físicas + 4 heatpipes cilíndricos de cobre con 8 tapas + cable PWM cilíndrico), `gpu` (aletas físicas + 4 heatpipes cobre + shroud biselado + barra LED + 2 ventiladores profundos), `m2` (pistas PCB cobre + dedos dorados M-Key + collarín), `ssd` (carcasa aluminio cepillado biselada + Torx + roscas M3 latón + SATA en L), `psu` (toma IEC C14 3D con 3 pines latón + interruptor rojo 0/I + bloques modulares 3D + rejilla elevada), `server_psu` (módulo redundante Hot-Swap CRPS 800 W 80 Plus Platinum con peine dorado blind-mate + PMBus, toma IEC C14 3D, ventilador 40 mm, pestaña naranja, LED OK y asa metálica en D) y `connectors` (24 pines reales en ATX, división física `4+4` vs `6+2`, `4 SENSE` en `12V-2x6` y mazos cilíndricos de cables traseros).
 - API: `hasModel(modelId)`, `open(modelId, extraMeta)` y `close()`. Gestiona arrastre orbital mediante Pointer Events, zoom con rueda/botones, presets (`Isométrica`, `Frontal`, `Trasera / Inferior`, `Cantos / Conectores`), auto-giro con `requestAnimationFrame` y nota contextual dinámica según el ángulo actual (`front`, `back`, `edge`).
 
 ### 4.8 `js/uefi.js`
@@ -192,13 +195,13 @@ renderAll()
 
 ### 4.11 `js/explore.js`
 - **`PCSim.Explore`**: implementa el Modo Explorar en `#explore-layer`.
-- **`ITEMS`**: 12 fichas (`exp_mobo`, `exp_cpu`, `exp_ram`, `exp_m2`, `exp_cooler`, `exp_psu`, `exp_gpu`, `exp_ssd_sata`, `exp_case`, `exp_rear`, `exp_cables`, `exp_uefi`).
+- **`ITEMS`**: 14 fichas (`exp_mobo`, `exp_cpu`, `exp_ram`, `exp_m2`, `exp_cooler`, `exp_psu`, `exp_gpu`, `exp_ssd_sata`, `exp_case`, `exp_rear`, `exp_cables`, `exp_uefi`, `exp_server_mobo`, `exp_server_psu`).
 - Cada ficha incluye `hotspots[]` (`num`, `x%`, `y%`, `title`, `desc`), `specs[][]`, `tips[]`, `quiz` (`q`, `options[]`, `correct`, `explain`) y opcionalmente `viewer3d`, `examples[]`, `isFullScene`, `isUefiDiagram` o `labelGuide` (guía visual de etiqueta DDR5).
 
 ### 4.11b `js/scorm.js` e `imsmanifest.xml`
 - **`PCSim.SCORM`**: wrapper SCORM 1.2 compatible con Moodle (para todos los niveles: FPB, SMR y ASIR) y 100 % inocuo en `file://` o GitHub Pages.
 - Registra el **tiempo real de uso/estudio activo** (cuando `document.visibilityState === 'visible'`) desglosado por modo (`learn`, `exam`, `explore`, `troubleshoot`, `psucalc`) en `hwsim_usage_stats_v1`, lo envía a Moodle vía `cmi.core.session_time` + `cmi.suspend_data` y reporta la calificación del Modo Examen (`cmi.core.score.raw`, `min=0`, `max=10`, `cmi.core.lesson_status = passed/failed`).
-- `imsmanifest.xml` (versión `2.0`) declara explícitamente los **52 recursos de ejecución** (HTML, CSS, 19 scripts JS y los 30 gráficos de `assets/`) para superar validadores estrictos SCORM 1.2 en Moodle al comprimir el contenido en `.zip`.
+- `imsmanifest.xml` (versión `2.0`) declara explícitamente los **68 recursos de ejecución** (HTML, CSS, 19 scripts JS y los 46 gráficos de `assets/`, incluyendo PC ATX y Servidor Rack 2U) para superar validadores estrictos SCORM 1.2 en Moodle al comprimir el contenido en `.zip`.
 
 ### 4.11c `js/troubleshoot.js` (Modo Independiente `AVERÍAS`)
 - **`PCSim.Troubleshoot`**: renderiza en `#troubleshoot-layer` **7 casos guiados de taller** (`psu_off`, `ram_unseated`, `cpu_pwr_missing`, `video_on_mobo`, `overheat_fan`, `boot_order_sata`, `asir_net_down`) con banco SVG (monitor, ventilador giratorio, buzzer POST y 4 LEDs EZ-Debug `CPU/DRAM/VGA/BOOT`), pestañas de inspección (`Interior torre`, `Panel trasero`, `UEFI / SO`) y diagnóstico interactivo persistido en `hwsim_troubleshoot_v1`.
@@ -211,7 +214,7 @@ renderAll()
 
 ### 4.11f `js/study-hub.js` (Solo Modo Aprender)
 - **`PCSim.StudyHub`**: modal `#study-modal` accesible únicamente desde `#btn-study-hub` en **Modo Aprender** (oculto en Examen), con 3 pestañas:
-  1. **Glosario Técnico Buscable** (32 términos filtrables por texto y categoría con acceso directo al Visor 3D).
+  1. **Glosario Técnico Buscable** (36 términos filtrables por texto y categoría con acceso directo al Visor 3D, incluidos componentes de Servidor Rack 2U).
   2. **Banco de Test Teórico de 50 preguntas** (`16 FPB + 18 SMR + 16 ASIR`) con modos rápido (10 aleatorias), por nivel o banco completo (50), explicaciones técnicas y progreso en `hwsim_study_quiz_v1`.
   3. **Panel de Progreso Global y Tiempo de Estudio**: muestra tiempo total/sesión/desglose por modo (`PCSim.SCORM.getUsageStats()`) y barras unificadas de Aprender, Explorar, Compatibilidad, Averías y Test teórico.
 
@@ -231,7 +234,7 @@ renderAll()
   - `cpu_chip`: caída de CPU + cierre de tapa metálica (`load plate`) + cierre de palanca.
   - Tornillos (`addScrewBatch`): aparición escalonada + pulso + destornillador animado en los 4 primeros.
   - Cables (`drawCable` con `animate: true`): animación `stroke-dashoffset` de origen a destino.
-- En `renderHotspots()`: solo genera hotspots para pasos **pendientes y desbloqueados** en la vista actual para evitar que zonas bloqueadas intercepten clics de pasos anteriores. En Modo Examen reduce `guideMode` a `'subtle'` (FPB) o `'hidden'` (SMR/ASIR).
+- En `renderHotspots()`: solo genera hotspots para pasos **pendientes y desbloqueados** en la vista actual para evitar que zonas bloqueadas intercepten clics de pasos anteriores, prioriza `z-index` en las ranuras RAM seleccionadas y admite `step.extraTargets[]` (usado en `srv_paste` y `srv_heatsinks` sobre los dos sockets sin invadir las ranuras centrales DDR5 ECC). En Modo Examen reduce `guideMode` a `'subtle'` (FPB) o `'hidden'` (SMR/ASIR).
 - **Elementos vectoriales/CSS refinados en el escenario:**
   - `drawPlugHead()`: cabezales enchufados con sombra de contacto, bisel superior y pestaña/clip de retención.
   - Perfil lateral de GPU instalada (`.gpu-installed-side`): soporte metálico trasero, backplate, aletas de aluminio del disipador, heatpipe de cobre, indicador LED y conector hembra PCIe de 8 cavidades.
@@ -241,7 +244,7 @@ renderAll()
 
 ### 4.14 `js/app.js`
 - Controlador central. Mantiene `state`, enlaza todos los eventos DOM en `initEvents()` y coordina los sub-flujos complejos:
-  - **Lanzador de inicio en 2 pasos (`#difficulty-modal` + `syncWelcomeLevelUI`)**: Paso 1 con selector compacto de nivel (`#level-selector` para `FP Básica / SMR / ASIR`) y desplegable técnico colapsable (`#level-details-accordion` que muestra el panel `.level-detail-pane` del nivel activo); Paso 2 con tarjetas protagonistas para `Montar y Aprender` (`#btn-start-sim`) y `Modo Examen` (`#btn-welcome-exam`, mostrando la insignia del nivel activo) y accesos directos a `Explorar piezas` (`#btn-welcome-explore`), `Taller de Averías` (`#btn-welcome-troubleshoot`), `Compatibilidad` (`#btn-welcome-compat`) y `Calc. PSU / SAI` (`#btn-welcome-psucalc`).
+  - **Lanzador de inicio multi-equipo en 2 pasos (`#difficulty-modal` + `syncWelcomeLevelUI`)**: Paso 1 con selector de **Equipo** (`#equipment-selector`: `PC Sobremesa ATX` / `Servidor Rack 2U`), selector compacto de **Nivel** (`#level-selector`: `FP Básica / SMR / ASIR`) y desplegable técnico colapsable (`#level-details-accordion`); Paso 2 con tarjetas protagonistas para `Montar y Aprender` (`#btn-start-sim`) y `Modo Examen` (`#btn-welcome-exam`, mostrando equipo y nivel activos) y accesos directos a `Explorar piezas`, `Taller de Averías`, `Compatibilidad` y `Calc. PSU / SAI`. En la barra superior, `#btn-change-equipment` y `#btn-change-level` permiten alternar equipo o nivel en cualquier momento.
   - **Cadena de validación (`handleTargetInteract`)**: trampa HDMI placa → ranura RAM / Dual Channel → coincidencia destino-pieza → Chapa I/O antes de placa → orden de cable AC (ASIR) → desvío a modal `F_PANEL` (SMR/ASIR) → desvío a modal de acoplamiento de conectores de cables (`openCableAlignModal`) → desvío a ruleta de rotación (`openAlignWidget`) → `completeStep()`.
   - **Modal de acoplamiento de cables (`#cable-align-modal`)**: muestra cara a cara el conector fijo del equipo y el cabezal girable del cable (`state.pendingCableAlign`). En Modo Aprender muestra también la franja eléctrica/señal (`#cable-align-electrical`) y con `showAlignCue: true` (FP Básica) resalta en verde la orientación correcta; en SMR/ASIR y Modo Examen exige inspeccionar las guías físicas sin chivato (y en Examen oculta toda información de ayuda) y registra errores en `recordMistake(..., step.id)` bajo el CE BOJA del cable.
   - **Guía de conectores, voltajes y señales (`#connectors-guide-modal`, solo Modo Aprender)**: accesible desde `#btn-connectors-guide` en el HUD superior y desde `#learn-part-card` (`#lpc-electrical` al seleccionar cualquier cable). Muestra los raíles ATX (`POWER_RAILS`) y la cuadrícula filtrable (`Todos`, `Alimentación`, `Solo información`, `Mixtos`) con las miniaturas SVG de conector y cabezal, voltajes y señales de datos/control.

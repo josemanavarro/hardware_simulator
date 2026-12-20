@@ -48,43 +48,43 @@
           code: 'RA1.e',
           title: 'Identificación funcional de componentes hardware para el ensamblado',
           weight: 10,
-          phases: ['psu', 'motherboard', 'storage', 'gpu'],
-          steps: ['psu_unit', 'cpu_chip', 'm2_ssd', 'ram_1', 'ram_2', 'thermal_paste', 'cpu_cooler', 'ssd_sata', 'gpu_card']
+          phases: ['psu', 'motherboard', 'storage', 'gpu', 'srv_mobo', 'srv_expansion', 'srv_hotswap'],
+          steps: ['psu_unit', 'cpu_chip', 'm2_ssd', 'ram_1', 'ram_2', 'thermal_paste', 'cpu_cooler', 'ssd_sata', 'gpu_card', 'srv_cpu_1', 'srv_cpu_2', 'srv_ram_ecc_1', 'srv_ram_ecc_2', 'srv_m2_boot', 'srv_paste', 'srv_heatsinks', 'srv_raid_card', 'srv_nic_10g', 'srv_hdd_1', 'srv_hdd_2', 'srv_hdd_3', 'srv_hdd_4', 'srv_psu_1', 'srv_psu_2']
         },
         {
           code: 'RA1.f',
           title: 'Identificación de conectores y cables internos y externos de interconexión',
           weight: 10,
-          phases: ['internal_cables', 'external'],
-          steps: ['cpu_fan_cable', 'cable_atx24', 'cable_eps8', 'cable_pcie8', 'cable_sata_pwr', 'cable_sata_data', 'cable_sys_fan', 'cable_usb3', 'cable_hd_audio', 'cable_fpanel', 'ext_display', 'ext_usb', 'ext_ethernet', 'ext_power']
+          phases: ['internal_cables', 'external', 'srv_expansion', 'srv_cpd'],
+          steps: ['cpu_fan_cable', 'cable_atx24', 'cable_eps8', 'cable_pcie8', 'cable_sata_pwr', 'cable_sata_data', 'cable_sys_fan', 'cable_usb3', 'cable_hd_audio', 'cable_fpanel', 'ext_display', 'ext_usb', 'ext_ethernet', 'ext_power', 'srv_cable_sas', 'srv_cable_pdb', 'srv_ext_bmc', 'srv_ext_lan', 'srv_ext_ac_a', 'srv_ext_ac_b']
         },
         {
           code: 'RA2.b',
           title: 'Preparación del chasis, soportes físicos, chapa I/O y fijación de placa',
           weight: 15,
-          phases: ['psu', 'case_mobo'],
-          steps: ['psu_unit', 'psu_screws', 'io_shield', 'mobo_install', 'mobo_screws']
+          phases: ['psu', 'case_mobo', 'srv_chassis'],
+          steps: ['psu_unit', 'psu_screws', 'io_shield', 'mobo_install', 'mobo_screws', 'srv_mobo_install', 'srv_mobo_screws', 'srv_fan_wall', 'srv_air_shroud']
         },
         {
           code: 'RA2.c',
           title: 'Ensamblaje seguro de componentes internos (CPU, RAM, M.2, SSD y GPU)',
           weight: 15,
-          phases: ['motherboard', 'storage', 'gpu'],
-          steps: ['cpu_chip', 'm2_ssd', 'ram_1', 'ram_2', 'thermal_paste', 'cpu_cooler', 'cpu_fan_cable', 'ssd_sata', 'ssd_screws', 'gpu_card', 'gpu_screw']
+          phases: ['motherboard', 'storage', 'gpu', 'srv_mobo', 'srv_expansion', 'srv_hotswap'],
+          steps: ['cpu_chip', 'm2_ssd', 'ram_1', 'ram_2', 'thermal_paste', 'cpu_cooler', 'cpu_fan_cable', 'ssd_sata', 'ssd_screws', 'gpu_card', 'gpu_screw', 'srv_cpu_1', 'srv_cpu_2', 'srv_ram_ecc_1', 'srv_ram_ecc_2', 'srv_m2_boot', 'srv_paste', 'srv_heatsinks', 'srv_raid_card', 'srv_nic_10g', 'srv_hdd_1', 'srv_hdd_2', 'srv_hdd_3', 'srv_hdd_4']
         },
         {
           code: 'RA2.d',
           title: 'Conexión de cables de alimentación y señal interior conforme a especificaciones',
           weight: 15,
-          phases: ['internal_cables'],
-          steps: ['cable_atx24', 'cable_eps8', 'cable_pcie8', 'cable_sata_pwr', 'cable_sata_data', 'cable_sys_fan', 'cable_usb3', 'cable_hd_audio', 'cable_fpanel']
+          phases: ['internal_cables', 'srv_expansion'],
+          steps: ['cable_atx24', 'cable_eps8', 'cable_pcie8', 'cable_sata_pwr', 'cable_sata_data', 'cable_sys_fan', 'cable_usb3', 'cable_hd_audio', 'cable_fpanel', 'srv_cable_sas', 'srv_cable_pdb']
         },
         {
           code: 'RA2.e',
           title: 'Cierre de la unidad central, conexión de periféricos externos y arranque',
           weight: 10,
-          phases: ['external'],
-          steps: ['side_panel', 'panel_screws', 'ext_display', 'ext_usb', 'ext_ethernet', 'ext_power', 'power_on']
+          phases: ['external', 'srv_hotswap', 'srv_cpd'],
+          steps: ['side_panel', 'panel_screws', 'ext_display', 'ext_usb', 'ext_ethernet', 'ext_power', 'power_on', 'srv_psu_1', 'srv_psu_2', 'srv_top_cover', 'srv_ext_bmc', 'srv_ext_lan', 'srv_ext_ac_a', 'srv_ext_ac_b']
         },
         {
           code: 'RA3.c',
@@ -119,45 +119,45 @@
       criteria: [
         {
           code: 'RA1.c/f',
-          title: 'Caracterización e instalación de CPU, refrigeración y RAM Dual Channel',
+          title: 'Caracterización e instalación de CPU, refrigeración y RAM Dual Channel / ECC',
           weight: 15,
-          phases: ['motherboard'],
-          steps: ['cpu_chip', 'thermal_paste', 'cpu_cooler', 'cpu_fan_cable', 'ram_1', 'ram_2']
+          phases: ['motherboard', 'srv_mobo'],
+          steps: ['cpu_chip', 'thermal_paste', 'cpu_cooler', 'cpu_fan_cable', 'ram_1', 'ram_2', 'srv_cpu_1', 'srv_cpu_2', 'srv_ram_ecc_1', 'srv_ram_ecc_2', 'srv_paste', 'srv_heatsinks']
         },
         {
           code: 'RA1.g/j',
-          title: 'Selección y ubicación de PSU, almacenamiento NVMe/SATA y buses',
+          title: 'Selección y ubicación de PSU, almacenamiento NVMe/SATA/Hot-Swap y buses',
           weight: 10,
-          phases: ['psu', 'storage'],
-          steps: ['psu_unit', 'psu_screws', 'm2_ssd', 'ssd_sata', 'ssd_screws']
+          phases: ['psu', 'storage', 'srv_hotswap'],
+          steps: ['psu_unit', 'psu_screws', 'm2_ssd', 'ssd_sata', 'ssd_screws', 'srv_m2_boot', 'srv_hdd_1', 'srv_hdd_2', 'srv_hdd_3', 'srv_hdd_4', 'srv_psu_1', 'srv_psu_2']
         },
         {
           code: 'RA2.b',
-          title: 'Preparación y montaje de placa base, chapa I/O y fijación en el chasis',
+          title: 'Preparación y montaje de placa base, ventilación y fijación en el chasis',
           weight: 10,
-          phases: ['case_mobo'],
-          steps: ['io_shield', 'mobo_install', 'mobo_screws']
+          phases: ['case_mobo', 'srv_chassis'],
+          steps: ['io_shield', 'mobo_install', 'mobo_screws', 'srv_mobo_install', 'srv_mobo_screws', 'srv_fan_wall', 'srv_air_shroud']
         },
         {
           code: 'RA2.c',
-          title: 'Instalación de unidades internas de almacenamiento y tarjeta gráfica PCIe',
+          title: 'Instalación de unidades internas de almacenamiento y tarjetas PCIe (GPU/RAID/NIC)',
           weight: 10,
-          phases: ['storage', 'gpu'],
-          steps: ['m2_ssd', 'ssd_sata', 'ssd_screws', 'gpu_card', 'gpu_screw']
+          phases: ['storage', 'gpu', 'srv_expansion'],
+          steps: ['m2_ssd', 'ssd_sata', 'ssd_screws', 'gpu_card', 'gpu_screw', 'srv_raid_card', 'srv_nic_10g']
         },
         {
           code: 'RA2.d',
-          title: 'Conexionado interno de alimentación, datos y cabezal F_PANEL',
+          title: 'Conexionado interno de alimentación, datos (SATA/Mini-SAS/PDB) y F_PANEL',
           weight: 15,
-          phases: ['internal_cables'],
-          steps: ['cable_atx24', 'cable_eps8', 'cable_pcie8', 'cable_sata_pwr', 'cable_sata_data', 'cable_sys_fan', 'cable_usb3', 'cable_hd_audio', 'cable_fpanel']
+          phases: ['internal_cables', 'srv_expansion'],
+          steps: ['cable_atx24', 'cable_eps8', 'cable_pcie8', 'cable_sata_pwr', 'cable_sata_data', 'cable_sys_fan', 'cable_usb3', 'cable_hd_audio', 'cable_fpanel', 'srv_cable_sas', 'srv_cable_pdb']
         },
         {
           code: 'RA2.e/3.b',
-          title: 'Verificación mecánica/eléctrica y conexión de periféricos externos (GPU)',
+          title: 'Verificación mecánica/eléctrica y conexión externa (GPU / BMC / PDU)',
           weight: 10,
-          phases: ['external'],
-          steps: ['side_panel', 'panel_screws', 'ext_display', 'ext_usb', 'ext_ethernet', 'ext_power', 'power_on']
+          phases: ['external', 'srv_cpd'],
+          steps: ['side_panel', 'panel_screws', 'ext_display', 'ext_usb', 'ext_ethernet', 'ext_power', 'power_on', 'srv_top_cover', 'srv_ext_bmc', 'srv_ext_lan', 'srv_ext_ac_a', 'srv_ext_ac_b']
         },
         {
           code: 'RA2.g/1.e',
@@ -192,42 +192,42 @@
       criteria: [
         {
           code: 'RA1.a',
-          title: 'Caracterización e integración de bloques funcionales (PSU, CPU, RAM, GPU)',
+          title: 'Caracterización e integración de bloques funcionales (PSU, CPU, RAM ECC, RAID/GPU)',
           weight: 15,
-          phases: ['psu', 'motherboard', 'storage', 'gpu'],
-          steps: ['psu_unit', 'cpu_chip', 'ram_1', 'ram_2', 'm2_ssd', 'thermal_paste', 'cpu_cooler', 'ssd_sata', 'gpu_card']
+          phases: ['psu', 'motherboard', 'storage', 'gpu', 'srv_mobo', 'srv_expansion', 'srv_hotswap'],
+          steps: ['psu_unit', 'cpu_chip', 'ram_1', 'ram_2', 'm2_ssd', 'thermal_paste', 'cpu_cooler', 'ssd_sata', 'gpu_card', 'srv_cpu_1', 'srv_cpu_2', 'srv_ram_ecc_1', 'srv_ram_ecc_2', 'srv_m2_boot', 'srv_paste', 'srv_heatsinks', 'srv_raid_card', 'srv_nic_10g', 'srv_hdd_1', 'srv_hdd_2', 'srv_hdd_3', 'srv_hdd_4', 'srv_psu_1', 'srv_psu_2']
         },
         {
           code: 'RA1.b',
-          title: 'Proceso de puesta en marcha física y lógica (interruptor PSU y POST)',
+          title: 'Proceso de puesta en marcha física y lógica (PSU/Redundancia y POST)',
           weight: 10,
-          phases: ['external', 'uefi'],
-          steps: ['ext_power', 'power_on', 'uefi_save']
+          phases: ['external', 'uefi', 'srv_cpd'],
+          steps: ['ext_power', 'power_on', 'uefi_save', 'srv_ext_ac_a', 'srv_ext_ac_b']
         },
         {
           code: 'RA1.c',
-          title: 'Arquitectura general y conexionado interno (placa, buses y F_PANEL +/−)',
+          title: 'Arquitectura general y conexionado interno (placa, buses, Mini-SAS/PDB y F_PANEL)',
           weight: 15,
-          phases: ['case_mobo', 'internal_cables'],
-          steps: ['mobo_install', 'mobo_screws', 'cpu_fan_cable', 'cable_atx24', 'cable_eps8', 'cable_pcie8', 'cable_sata_pwr', 'cable_sata_data', 'cable_sys_fan', 'cable_usb3', 'cable_hd_audio', 'cable_fpanel']
+          phases: ['case_mobo', 'internal_cables', 'srv_chassis', 'srv_expansion'],
+          steps: ['mobo_install', 'mobo_screws', 'cpu_fan_cable', 'cable_atx24', 'cable_eps8', 'cable_pcie8', 'cable_sata_pwr', 'cable_sata_data', 'cable_sys_fan', 'cable_usb3', 'cable_hd_audio', 'cable_fpanel', 'srv_mobo_install', 'srv_mobo_screws', 'srv_fan_wall', 'srv_air_shroud', 'srv_cable_sas', 'srv_cable_pdb']
         },
         {
           code: 'RA1.d',
-          title: 'Configuración hardware/firmware en UEFI (reloj, seguridad, VT-x e IOMMU)',
+          title: 'Configuración hardware/firmware en UEFI/BMC (reloj, RAID, seguridad, VT-x e IOMMU)',
           weight: 15,
           phases: ['uefi'],
           steps: ['uefi_datetime', 'uefi_security', 'uefi_virtualization', 'uefi_save']
         },
         {
           code: 'RA1.h',
-          title: 'Clasificación y conexión de periféricos externos e interfaces (DisplayPort GPU)',
+          title: 'Clasificación y conexión de interfaces externas (DisplayPort / LAN 10G / BMC IPMI)',
           weight: 10,
-          phases: ['external'],
-          steps: ['ext_display', 'ext_usb', 'ext_ethernet']
+          phases: ['external', 'srv_cpd'],
+          steps: ['ext_display', 'ext_usb', 'ext_ethernet', 'srv_ext_bmc', 'srv_ext_lan']
         },
         {
           code: 'RA3.c',
-          title: 'Configuración de secuencias de arranque UEFI sin soporte heredado (CSM)',
+          title: 'Configuración de secuencias de arranque UEFI y arrays RAID sin CSM',
           weight: 10,
           phases: ['uefi'],
           steps: ['uefi_boot', 'uefi_save']
@@ -241,10 +241,10 @@
         },
         {
           code: 'RA5.c/f',
-          title: 'Normas de seguridad, prevención eléctrica, chapa I/O y fijación mecánica',
+          title: 'Normas de seguridad, prevención eléctrica, redundancia PDU y fijación mecánica',
           weight: 10,
-          phases: ['psu', 'case_mobo', 'external'],
-          steps: ['psu_screws', 'io_shield', 'mobo_screws', 'ssd_screws', 'gpu_screw', 'side_panel', 'panel_screws', 'ext_power', 'power_on']
+          phases: ['psu', 'case_mobo', 'external', 'srv_chassis', 'srv_hotswap', 'srv_cpd'],
+          steps: ['psu_screws', 'io_shield', 'mobo_screws', 'ssd_screws', 'gpu_screw', 'side_panel', 'panel_screws', 'ext_power', 'power_on', 'srv_mobo_screws', 'srv_psu_1', 'srv_psu_2', 'srv_top_cover', 'srv_ext_ac_a', 'srv_ext_ac_b']
         }
       ]
     }

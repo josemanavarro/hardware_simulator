@@ -31,9 +31,10 @@
    * Estado único de la sesión (fuente de verdad en memoria; sin persistencia en localStorage).
    */
   const state = {
-    mode: 'learn',        // 'learn' | 'exam' | 'explore'
+    mode: 'learn',        // 'learn' | 'exam' | 'explore' | 'troubleshoot' | 'psucalc'
+    equipmentId: 'pc',    // 'pc' (PC Sobremesa ATX) | 'server' (Servidor Rack 2U)
     levelId: 'smr',       // 'fpb' | 'smr' | 'asir' (clave de PCSim.LEVELS)
-    currentPhaseIndex: 0, // Índice activo en PCSim.PHASES (0..7)
+    currentPhaseIndex: 0, // Índice activo en getActivePhases()
     maxReachedPhaseIndex: 0, // Bloquea saltos hacia adelante en Modo Examen
     currentView: 'case_interior', // Clave de PCSim.VIEWS
     completedSteps: new Set(),    // IDs de pasos completados (step.id)
@@ -60,6 +61,7 @@
       studentName: '',
       studentGroup: '',
       modalLevel: 'smr',          // Nivel preseleccionado en el modal de inicio de examen
+      modalEquipment: 'pc',       // Equipo preseleccionado en el modal de inicio de examen
       seed: null,                 // Semilla aleatoria de variaciones por intento
       overrides: null,            // { angleOffsets, uefiBootOrder, asirTargetSubnet }
       mistakesLog: [],            // [{ time, phaseNum, phaseId, stepId, componentLabel, message }]
@@ -95,7 +97,7 @@
     const rng = mulberry32(seed);
     const angleOffsets = {};
 
-    PCSim.PHASES.forEach((p) => {
+    getActivePhases().forEach((p) => {
       p.steps.forEach((s) => {
         if (s.align) {
           const stepDeg = s.align.stepDeg || 90;
@@ -111,7 +113,7 @@
     });
 
     if (PCSim.CableConnectors) {
-      PCSim.CableConnectors.listAll().forEach((c) => {
+      PCSim.CableConnectors.listAll(true).forEach((c) => {
         const choices = [90, 180, 270].filter((a) => a !== c.correctAngle);
         angleOffsets[c.stepId] = choices[Math.floor(rng() * choices.length)];
       });
@@ -145,6 +147,7 @@
       const payload = {
         version: 1,
         savedAt: new Date().toISOString(),
+        equipmentId: state.equipmentId,
         levelId: state.levelId,
         currentPhaseIndex: state.currentPhaseIndex,
         completedSteps: Array.from(state.completedSteps),
@@ -191,10 +194,14 @@
       banner.classList.add('hidden');
       return;
     }
+    const savedEq = (saved.equipmentId && PCSim.EQUIPMENTS[saved.equipmentId]) ? saved.equipmentId : 'pc';
+    const eqInfo = PCSim.EQUIPMENTS[savedEq];
+    const savedPhases = PCSim.getPhases(savedEq);
+    const totalSavedSteps = savedPhases.reduce((acc, p) => acc + p.steps.length, 0);
     const lvl = (PCSim.LEVELS[saved.levelId] && PCSim.LEVELS[saved.levelId].shortName) || saved.levelId;
-    const pct = Math.min(99, Math.round((saved.completedSteps.length / getAllStepsCount()) * 100));
+    const pct = Math.min(99, Math.round((saved.completedSteps.length / totalSavedSteps) * 100));
     const phaseNum = (saved.currentPhaseIndex || 0) + 1;
-    meta.textContent = `${lvl} · Fase ${phaseNum}/${PCSim.PHASES.length} · ${pct}% completado`;
+    meta.textContent = `${eqInfo.icon} ${eqInfo.shortName} · ${lvl} · Fase ${phaseNum}/${savedPhases.length} · ${pct}% completado`;
     banner.classList.remove('hidden');
   }
 
@@ -203,8 +210,10 @@
     if (!saved) return;
     state.mode = 'learn';
     stopExamTimer();
+    state.equipmentId = (saved.equipmentId && PCSim.EQUIPMENTS[saved.equipmentId]) ? saved.equipmentId : 'pc';
     state.levelId = PCSim.LEVELS[saved.levelId] ? saved.levelId : 'smr';
-    state.currentPhaseIndex = Math.max(0, Math.min(PCSim.PHASES.length - 1, saved.currentPhaseIndex || 0));
+    const phases = getActivePhases();
+    state.currentPhaseIndex = Math.max(0, Math.min(phases.length - 1, saved.currentPhaseIndex || 0));
     state.maxReachedPhaseIndex = state.currentPhaseIndex;
     state.completedSteps = new Set(saved.completedSteps || []);
     state.installedRamSlots = Array.isArray(saved.installedRamSlots) ? saved.installedRamSlots.slice() : [];
@@ -212,8 +221,8 @@
     state.mistakes = Number(saved.mistakes || 0);
     state.hintsUsed = Number(saved.hintsUsed || 0);
     state.startTime = Date.now();
-    state.uefi = Object.assign(PCSim.UEFI.createInitialState(state.levelId), saved.uefi || {});
-    state.os = Object.assign(PCSim.OSInstaller.createInitialState(state.levelId), saved.os || {});
+    state.uefi = Object.assign(PCSim.UEFI.createInitialState(state.levelId, null, state.equipmentId), saved.uefi || {});
+    state.os = Object.assign(PCSim.OSInstaller.createInitialState(state.levelId, null, state.equipmentId), saved.os || {});
     if (state.os.installing) state.os.installing = false;
     state.selectedPartId = null;
     state.inspectedPartId = null;
@@ -221,7 +230,7 @@
     state.currentView = computeActiveView();
     document.getElementById('difficulty-modal').classList.remove('active');
     renderAll();
-    showToast('success', `Práctica reanudada en Fase ${state.currentPhaseIndex + 1} (${getLevel().shortName}).`, 3800);
+    showToast('success', `Práctica reanudada (${getEquipment().shortName} · ${getLevel().shortName}) en Fase ${state.currentPhaseIndex + 1}.`, 3800);
   }
 
   function setBoardMode(enabled) {
@@ -272,16 +281,29 @@
   }
 
   /* ============== UTILIDADES ============== */
+  function getEquipment() {
+    return (PCSim.EQUIPMENTS && PCSim.EQUIPMENTS[state.equipmentId]) || PCSim.EQUIPMENTS.pc;
+  }
+
+  function getActivePhases() {
+    return PCSim.getPhases ? PCSim.getPhases(state.equipmentId) : PCSim.PHASES;
+  }
+
+  function getActiveRamSlots() {
+    return PCSim.getRamSlots ? PCSim.getRamSlots(state.equipmentId) : PCSim.RAM_SLOTS;
+  }
+
   function getLevel() {
     return PCSim.LEVELS[state.levelId];
   }
 
   function getCurrentPhase() {
-    return PCSim.PHASES[state.currentPhaseIndex];
+    const phases = getActivePhases();
+    return phases[state.currentPhaseIndex] || phases[0];
   }
 
   function getAllStepsCount() {
-    return PCSim.PHASES.reduce((acc, p) => acc + p.steps.length, 0);
+    return getActivePhases().reduce((acc, p) => acc + p.steps.length, 0);
   }
 
   function isStepUnlocked(step) {
@@ -292,11 +314,14 @@
     return phase.steps.every((s) => state.completedSteps.has(s.id));
   }
 
-  /** Calcula la vista de escenario correspondiente a la fase activa (Fase 7 alterna interior/trasera). */
+  /** Calcula la vista de escenario correspondiente a la fase activa (PC Fase 7 y Servidor Fase 5 alternan vistas). */
   function computeActiveView() {
     const phase = getCurrentPhase();
     if (phase.id === 'external') {
       return state.completedSteps.has('panel_screws') ? 'case_rear' : 'case_interior';
+    }
+    if (phase.id === 'srv_cpd') {
+      return state.completedSteps.has('srv_top_cover') ? 'server_io' : 'server_chassis';
     }
     return phase.view;
   }
@@ -417,6 +442,12 @@
     lvlBtn.dataset.level = state.levelId;
     document.getElementById('current-level-label').textContent = getLevel().shortName;
 
+    const eq = getEquipment();
+    const eqLbl = document.getElementById('current-equipment-label');
+    if (eqLbl) eqLbl.textContent = `${eq.icon} ${eq.shortName}`;
+    const barTitle = document.getElementById('top-bar-title');
+    if (barTitle) barTitle.textContent = state.equipmentId === 'server' ? 'Simulador Servidor Rack 2U' : 'Simulador de Montaje PC';
+
     const shell = document.getElementById('app-shell');
     shell.classList.toggle('exam-mode', isExam);
     shell.classList.toggle('explore-mode', isExplore);
@@ -453,7 +484,7 @@
     if (compatBtn) compatBtn.classList.toggle('hidden', isExam || isTroubleshoot || isPsuCalc);
     const airflowBtn = document.getElementById('btn-airflow');
     if (airflowBtn) {
-      const showAirBtn = isLearn && state.currentView === 'case_interior';
+      const showAirBtn = isLearn && (state.currentView === 'case_interior' || state.currentView === 'server_chassis');
       airflowBtn.classList.toggle('hidden', !showAirBtn);
       airflowBtn.classList.toggle('active', !!state.showAirflow);
       airflowBtn.setAttribute('aria-pressed', String(!!state.showAirflow));
@@ -565,7 +596,7 @@
       return;
     }
 
-    PCSim.PHASES.forEach((phase, idx) => {
+    getActivePhases().forEach((phase, idx) => {
       const active = idx === state.currentPhaseIndex;
       const completed = isPhaseComplete(phase);
       const doneInPhase = phase.steps.filter((s) => state.completedSteps.has(s.id)).length;
@@ -877,14 +908,14 @@
     }
 
     const phase = getCurrentPhase();
-    const totalPhases = PCSim.PHASES.length;
+    const totalPhases = getActivePhases().length;
 
     if (phase.isUefiPhase) {
       const doneCount = ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization']
         .filter((id) => state.completedSteps.has(id)).length;
       hintEl.textContent = doneCount === 4
         ? 'UEFI lista · Pulsa F10 para guardar y arrancar el instalador SO-Linux'
-        : `Fase 8/${totalPhases} · Configura los 4 apartados UEFI (${doneCount}/4)`;
+        : `Fase ${phase.number}/${totalPhases} · Configura los 4 apartados ${state.equipmentId === 'server' ? 'UEFI / RAID / BMC' : 'UEFI'} (${doneCount}/4)`;
       matText.textContent = 'Accesos rápidos a las pestañas UEFI (o pulsa F10 al terminar)';
       return;
     }
@@ -901,9 +932,11 @@
       } else if (doneCount === 5) {
         hintEl.textContent = 'Asistente completo (5/5) · Pulsa "Instalar SO-Linux ahora"';
       } else {
-        hintEl.textContent = `Fase 9/${totalPhases} · Completa el asistente SO-Linux (${doneCount}/5)`;
+        hintEl.textContent = `Fase ${phase.number}/${totalPhases} · Completa el asistente SO-Linux (${doneCount}/5)`;
       }
-      matText.textContent = 'Accesos rápidos a cada paso del instalador SO-Linux 24.04 LTS';
+      matText.textContent = state.equipmentId === 'server'
+        ? 'Accesos rápidos a cada paso de SO-Linux Server 24.04 LTS'
+        : 'Accesos rápidos a cada paso del instalador SO-Linux 24.04 LTS';
       return;
     }
 
@@ -912,6 +945,8 @@
         hintEl.textContent = state.psuSwitchOn
           ? 'Fuente en I · Pulsa "Encender PC" para entrar en UEFI'
           : 'Activa el interruptor PSU (0 → I) y enciende el PC';
+      } else if (phase.id === 'srv_cpd') {
+        hintEl.textContent = 'Acometida CPD lista · Pulsa "Encender Servidor 2U" para entrar en UEFI / RAID / BMC';
       } else {
         hintEl.textContent = '¡Fase completada! Avanzando a la siguiente fase...';
       }
@@ -933,7 +968,7 @@
   }
 
   function findStepById(id) {
-    for (const p of PCSim.PHASES) {
+    for (const p of getActivePhases()) {
       const found = p.steps.find((s) => s.id === id);
       if (found) return found;
     }
@@ -1155,15 +1190,18 @@
       }
     }
 
-    // 2. Validación de ranura RAM (Fase 2)
+    // 2. Validación de ranura RAM (PC ATX Dual Channel / Servidor Rack 2U NUMA equilibrado)
     if (step.ramSlotStep) {
       if (!info.ramSlot) {
-        recordMistake(`La ${step.shortLabel} debe insertarse en una de las 4 ranuras DIMM DDR5 verticales.`, step.id);
+        recordMistake(`La ${step.shortLabel} debe insertarse en una de las ranuras DIMM DDR5 verticales.`, step.id);
         return;
       }
-      const chosenSlot = PCSim.RAM_SLOTS.find((s) => s.id === info.ramSlot);
+      const chosenSlot = getActiveRamSlots().find((s) => s.id === info.ramSlot);
       if (level.requireDualChannel && !chosenSlot.dualRecommended) {
-        recordMistake(`En nivel ${level.shortName} es obligatorio activar Dual Channel: instala los 2 módulos en las ranuras grises A2 y B2 (has intentado ${chosenSlot.id}).`, step.id);
+        const msgRam = state.equipmentId === 'server'
+          ? `En nivel ${level.shortName} debes equilibrar la memoria ECC entre ambos sockets: instala los 2 módulos en las ranuras azules A1 (CPU1) y C1 (CPU2) (has intentado ${chosenSlot.id}).`
+          : `En nivel ${level.shortName} es obligatorio activar Dual Channel: instala los 2 módulos en las ranuras grises A2 y B2 (has intentado ${chosenSlot.id}).`;
+        recordMistake(msgRam, step.id);
         return;
       }
       // Si requiere orientación, abrir ruleta
@@ -1191,11 +1229,18 @@
       }
     }
 
-    // 5. Validación especial Fase 7 (ASIR): Cable de corriente AC al final
+    // 5. Validación especial Fase externa (ASIR): Cables de corriente AC al final
     if (step.id === 'ext_power' && level.requirePowerOrder) {
       const othersDone = ['ext_display', 'ext_usb', 'ext_ethernet'].every((id) => state.completedSteps.has(id));
       if (!othersDone) {
         recordMistake('Norma de seguridad eléctrica (ASIR): conecta primero todos los periféricos externos (Monitor, USB y Ethernet) y deja el cable de alimentación AC para el último paso.', 'ext_power');
+        return;
+      }
+    }
+    if ((step.id === 'srv_ext_ac_a' || step.id === 'srv_ext_ac_b') && level.requirePowerOrder) {
+      const othersDone = ['srv_ext_bmc', 'srv_ext_lan'].every((id) => state.completedSteps.has(id));
+      if (!othersDone) {
+        recordMistake('Norma de seguridad eléctrica CPD (ASIR): conecta primero la gestión BMC/IPMI y los enlaces LAN antes de enchufar las acometidas AC (PDU A y PDU B).', step.id);
         return;
       }
     }
@@ -1492,14 +1537,15 @@
     // Si la fase actual (1..6) se ha completado, avanzar automáticamente tras una pausa breve
     // (damos un pelín más de margen tras tornillos para disfrutar la animación completa)
     const phase = getCurrentPhase();
-    if (isPhaseComplete(phase) && phase.id !== 'external' && state.currentPhaseIndex < PCSim.PHASES.length - 1) {
+    const phases = getActivePhases();
+    if (isPhaseComplete(phase) && phase.id !== 'external' && phase.id !== 'srv_cpd' && state.currentPhaseIndex < phases.length - 1) {
       PCSim.Audio.phaseComplete();
       const finishedIdx = state.currentPhaseIndex;
       const delayMs = step.sound === 'screw' ? 1550 : 1200;
       setTimeout(() => {
         if (state.currentPhaseIndex === finishedIdx) {
           switchPhase(finishedIdx + 1);
-          showToast('info', `Fase ${finishedIdx + 1} completada. Comenzando: ${PCSim.PHASES[finishedIdx + 1].title}`, 3800);
+          showToast('info', `Fase ${finishedIdx + 1} completada. Comenzando: ${phases[finishedIdx + 1].title}`, 3800);
         }
       }, delayMs);
     }
@@ -1688,14 +1734,20 @@
   }
 
   function handlePowerOnPc() {
-    if (!state.psuSwitchOn) {
+    if (state.equipmentId !== 'server' && !state.psuSwitchOn) {
       recordMistake('¡El equipo no arranca! Comprueba el interruptor trasero I/O de la fuente de alimentación (está en posición 0).', 'power_on');
       return;
     }
 
     PCSim.Audio.postBeep();
-    showToast('success', 'POST OK ✓ — Entrando en la utilidad de configuración UEFI / BIOS (Fase 8)...', 3800);
-    const uefiIdx = PCSim.PHASES.findIndex((p) => p.id === 'uefi');
+    const uefiIdx = getActivePhases().findIndex((p) => p.id === 'uefi');
+    showToast(
+      'success',
+      state.equipmentId === 'server'
+        ? 'POST OK ✓ — Entrando en UEFI / Controladora RAID / BMC del Servidor Rack 2U (Fase 6)...'
+        : 'POST OK ✓ — Entrando en la utilidad de configuración UEFI / BIOS (Fase 8)...',
+      3800
+    );
     setTimeout(() => {
       switchPhase(uefiIdx);
     }, 650);
@@ -1752,6 +1804,7 @@
       const bootParts = ['1º UEFI USB'];
       if (cfg.requireBootSecondNvme) bootParts.push('2º NVMe M.2');
       if (cfg.requireCsmDisabled && !res.details.csmOk) bootParts.push('desactivar CSM/Legacy');
+      if (state.uefi.isServer && !res.details.raidOk) bootParts.push('elegir RAID 5 o RAID 10');
       missing.push(`Boot: ${bootParts.join(', ')}`);
     }
     if (!res.securityOk) {
@@ -1759,6 +1812,7 @@
       if (!res.details.secureBootOk) secParts.push('activar Secure Boot');
       if (cfg.requireTpm && !res.details.tpmOk) secParts.push('activar TPM 2.0');
       if (cfg.requireAdminPass && !res.details.passOk) secParts.push('definir Administrator Password');
+      if (state.uefi.isServer && !res.details.bmcOk) secParts.push('configurar IP privada BMC/IPMI');
       missing.push(`Security: ${secParts.join(', ')}`);
     }
     if (!res.virtOk) {
@@ -1782,11 +1836,18 @@
     PCSim.Audio.phaseComplete();
     renderAll();
 
-    const osIdx = PCSim.PHASES.findIndex((p) => p.id === 'os_install');
+    const phases = getActivePhases();
+    const osIdx = phases.findIndex((p) => p.id === 'os_install');
     if (osIdx >= 0) {
-      showToast('success', 'UEFI guardada ✓ — Reiniciando desde USB: Instalador de SO-Linux (Fase 9)...', 4000);
+      showToast(
+        'success',
+        state.equipmentId === 'server'
+          ? 'UEFI / RAID / BMC guardados ✓ — Arrancando instalador de SO-Linux Server (Fase 7)...'
+          : 'UEFI guardada ✓ — Reiniciando desde USB: Instalador de SO-Linux (Fase 9)...',
+        4000
+      );
       setTimeout(() => {
-        if (state.currentPhaseIndex === PCSim.PHASES.findIndex((p) => p.id === 'uefi')) {
+        if (state.currentPhaseIndex === getActivePhases().findIndex((p) => p.id === 'uefi')) {
           switchPhase(osIdx);
         }
       }, 750);
@@ -1872,6 +1933,8 @@
     const report = {
       studentName: state.exam.studentName || 'Alumno/a',
       studentGroup: state.exam.studentGroup || '',
+      equipmentId: state.equipmentId,
+      equipmentName: getEquipment().name,
       levelId: state.levelId,
       levelName: curr.levelName,
       moduleCode: curr.moduleCode,
@@ -1890,16 +1953,20 @@
       studyTimeText: PCSim.SCORM ? PCSim.SCORM.getUsageStats().formattedTotal : '',
       completedAtIso: now.toISOString(),
       completedAtDisplay,
-      phasesSummary: PCSim.PHASES.map((p) => ({
+      phasesSummary: getActivePhases().map((p) => ({
         id: p.id,
         title: p.title,
         mistakes: state.exam.phaseMistakes[p.id] || 0
       })),
       techChecks: {
-        ram: isDual ? '32 GB DDR5 (Dual Channel A2/B2 - Óptimo)' : `32 GB DDR5 (Single Channel ${state.installedRamSlots.join('/') || 'Auto'})`,
+        ram: state.equipmentId === 'server'
+          ? (state.installedRamSlots.includes('A1') && state.installedRamSlots.includes('C1')
+              ? '64 GB DDR5 ECC RDIMM (NUMA Equilibrado A1/C1)'
+              : `64 GB DDR5 ECC (${state.installedRamSlots.join('/') || 'Auto'})`)
+          : (isDual ? '32 GB DDR5 (Dual Channel A2/B2 - Óptimo)' : `32 GB DDR5 (Single Channel ${state.installedRamSlots.join('/') || 'Auto'})`),
         uefiClock: `${state.uefi.dateValue} ${state.uefi.timeValue} (Sincronizado)`,
-        uefiBoot: bootSummary,
-        uefiSecurity: secSummary,
+        uefiBoot: state.uefi.isServer ? `${bootSummary} · ${(state.uefi.raidLevel || 'RAID').toUpperCase()}` : bootSummary,
+        uefiSecurity: state.uefi.isServer ? `${secSummary} · BMC ${state.uefi.bmcIp || 'OK'}` : secSummary,
         uefiVirt: virtSummary,
         osSummary: PCSim.OSInstaller ? PCSim.OSInstaller.buildSummaryText(state.os, state.levelId) : 'SO-Linux 24.04 LTS'
       },
@@ -1917,25 +1984,46 @@
     const elapsedSec = Math.max(1, getElapsedSeconds());
     const durationText = formatDuration(elapsedSec);
 
-    const isDual = state.installedRamSlots.includes('A2') && state.installedRamSlots.includes('B2');
-    document.getElementById('bios-ram-line').innerHTML = isDual
-      ? '<strong>Memoria:</strong> 32 GB DDR5-6000 (Dual Channel A2/B2) — Óptimo'
-      : `<strong>Memoria:</strong> 32 GB DDR5 (Single Channel ${state.installedRamSlots.join('/') || 'Auto'}) — Mejorable`;
+    const isServer = state.equipmentId === 'server';
+    const isDual = isServer
+      ? (state.installedRamSlots.includes('A1') && state.installedRamSlots.includes('C1'))
+      : (state.installedRamSlots.includes('A2') && state.installedRamSlots.includes('B2'));
 
+    const hwList = document.getElementById('bios-hw-list');
     const bootSummary = `${state.uefi.bootOrder[0]?.tag || 'USB'} → ${state.uefi.bootOrder[1]?.tag || 'NVMe'}`;
     const virtSummary = state.uefi.virtIommu ? 'VT-x/AMD-V + IOMMU ON' : 'VT-x/AMD-V ON';
     const secSummary = state.uefi.adminPassSet ? 'Secure Boot + Clave Admin' : 'Secure Boot ON';
-    const uefiLine = document.getElementById('bios-uefi-line');
-    if (uefiLine) {
-      uefiLine.innerHTML = `<strong>UEFI/BIOS:</strong> ${state.uefi.dateValue} ${state.uefi.timeValue} · Boot ${bootSummary} · ${secSummary} · ${virtSummary}`;
-    }
-    const osLine = document.getElementById('bios-os-line');
-    if (osLine && PCSim.OSInstaller) {
-      osLine.innerHTML = `<strong>Sistema Operativo:</strong> ${PCSim.OSInstaller.buildSummaryText(state.os, state.levelId)}`;
+    const osSummaryTxt = PCSim.OSInstaller ? PCSim.OSInstaller.buildSummaryText(state.os, state.levelId) : 'SO-Linux 24.04 LTS';
+
+    if (hwList) {
+      if (isServer) {
+        const raidTxt = (state.uefi.raidLevel || 'raid10').toUpperCase();
+        hwList.innerHTML = `
+          <li><strong>CPU Dual-Socket:</strong> 2× Xeon/EPYC 24-Core (48C/96T) — Túnel 2U: 38 °C</li>
+          <li id="bios-ram-line"><strong>Memoria ECC:</strong> 64 GB DDR5 ECC RDIMM (${isDual ? 'NUMA Equilibrado A1/C1 — Óptimo' : 'Sin equilibrar'})</li>
+          <li><strong>NVMe + RAID:</strong> M.2 Boot 1 TB + Array Hot-Swap 4×2 TB (${raidTxt}) — OK</li>
+          <li><strong>Red / Gestión:</strong> Dual 10GbE SFP+ · LAN 1+2 Bonding · BMC/IPMI ${state.uefi.bmcIp || '10.10.0.50'}</li>
+          <li><strong>Energía 1+1:</strong> 2× PSU CRPS 800 W 80+ Platinum (PDU A + PDU B) — Redundante OK</li>
+          <li id="bios-uefi-line"><strong>UEFI/BMC:</strong> ${state.uefi.dateValue} ${state.uefi.timeValue} · Boot ${bootSummary} · ${secSummary} · ${virtSummary}</li>
+          <li id="bios-os-line"><strong>Sistema Operativo:</strong> ${osSummaryTxt}</li>
+        `;
+      } else {
+        hwList.innerHTML = `
+          <li><strong>CPU:</strong> Desktop Processor 8-Core @ 4.6 GHz — Temp: 34 °C</li>
+          <li id="bios-ram-line">${isDual ? '<strong>Memoria:</strong> 32 GB DDR5-6000 (Dual Channel A2/B2) — Óptimo' : `<strong>Memoria:</strong> 32 GB DDR5 (Single Channel ${state.installedRamSlots.join('/') || 'Auto'}) — Mejorable`}</li>
+          <li><strong>NVMe M.2_1:</strong> SSD M.2 PCIe 4.0 1 TB — OK</li>
+          <li><strong>SATA6G_1:</strong> SSD SATA 2.5" 500 GB — OK</li>
+          <li><strong>PCIe x16:</strong> GPU Dedicada — Salida DisplayPort activa</li>
+          <li id="bios-uefi-line"><strong>UEFI/BIOS:</strong> ${state.uefi.dateValue} ${state.uefi.timeValue} · Boot ${bootSummary} · ${secSummary} · ${virtSummary}</li>
+          <li id="bios-os-line"><strong>Sistema Operativo:</strong> ${osSummaryTxt}</li>
+        `;
+      }
     }
 
     const isExam = state.mode === 'exam';
-    document.getElementById('summary-mode').textContent = isExam ? 'Modo Examen (Criterios Andalucía)' : 'Aprender (Guiado)';
+    document.getElementById('summary-mode').textContent = isExam
+      ? `Modo Examen (${getEquipment().shortName})`
+      : `Aprender (${getEquipment().shortName})`;
     document.getElementById('summary-level').textContent = getLevel().name;
     document.getElementById('summary-time').textContent = durationText;
     document.getElementById('summary-mistakes').textContent = String(state.mistakes);
@@ -2063,17 +2151,24 @@
 
   function openExamStartModal() {
     state.exam.modalLevel = state.levelId;
+    state.exam.modalEquipment = state.equipmentId;
     document.querySelectorAll('#exam-level-pills .exam-lvl-btn').forEach((b) => {
       b.classList.toggle('selected', b.dataset.examLevel === state.exam.modalLevel);
+    });
+    document.querySelectorAll('#exam-equipment-pills .exam-lvl-btn').forEach((b) => {
+      b.classList.toggle('selected', b.dataset.examEquipment === state.exam.modalEquipment);
     });
     updateExamModalCurriculumPreview(state.exam.modalLevel);
     document.getElementById('exam-start-modal').classList.add('active');
     setTimeout(() => document.getElementById('exam-student-name').focus(), 60);
   }
 
-  function startExamSession(studentName, studentGroup, levelId) {
+  function startExamSession(studentName, studentGroup, levelId, equipmentId) {
     state.mode = 'exam';
     state.levelId = levelId;
+    if (equipmentId && PCSim.EQUIPMENTS[equipmentId]) {
+      state.equipmentId = equipmentId;
+    }
     state.exam.studentName = studentName.trim();
     state.exam.studentGroup = studentGroup.trim();
     state.exam.seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
@@ -2098,10 +2193,10 @@
       PCSim.UEFI.applyAutoComplete(state.uefi, state.levelId);
       phase.steps.forEach((s) => state.completedSteps.add(s.id));
       PCSim.Audio.phaseComplete();
-      const osIdx = PCSim.PHASES.findIndex((p) => p.id === 'os_install');
+      const osIdx = getActivePhases().findIndex((p) => p.id === 'os_install');
       if (osIdx >= 0) {
         switchPhase(osIdx);
-        showToast('info', 'UEFI completada automáticamente. Comenzando Fase 9: Instalación de SO-Linux.');
+        showToast('info', `UEFI completada automáticamente. Comenzando ${getActivePhases()[osIdx].title}.`);
       } else {
         renderAll();
         showPostSummaryModal();
@@ -2118,11 +2213,12 @@
       return;
     }
 
+    const prefSlots = state.equipmentId === 'server' ? ['A1', 'C1'] : ['A2', 'B2'];
     phase.steps.forEach((step) => {
       state.completedSteps.add(step.id);
       if (step.ramSlotStep) {
-        if (!state.installedRamSlots.includes('A2')) state.installedRamSlots.push('A2');
-        else if (!state.installedRamSlots.includes('B2')) state.installedRamSlots.push('B2');
+        if (!state.installedRamSlots.includes(prefSlots[0])) state.installedRamSlots.push(prefSlots[0]);
+        else if (!state.installedRamSlots.includes(prefSlots[1])) state.installedRamSlots.push(prefSlots[1]);
       }
     });
     state.selectedPartId = null;
@@ -2135,7 +2231,11 @@
       state.currentView = computeActiveView();
       renderAll();
       showToast('info', 'Cables externos listos. Activa el interruptor PSU (0 → I) y pulsa Encender PC para entrar en UEFI.');
-    } else if (state.currentPhaseIndex < PCSim.PHASES.length - 1) {
+    } else if (phase.id === 'srv_cpd') {
+      state.currentView = computeActiveView();
+      renderAll();
+      showToast('info', 'Cableado CPD listo. Pulsa "Encender Servidor 2U" para entrar en UEFI / RAID / BMC.');
+    } else if (state.currentPhaseIndex < getActivePhases().length - 1) {
       switchPhase(state.currentPhaseIndex + 1);
       showToast('info', `Fase "${phase.title}" completada automáticamente.`);
     }
@@ -2239,6 +2339,11 @@
         logExamHint('power_on', 'Encendido PSU/POST');
         renderAll();
         showToast('info', state.psuSwitchOn ? 'Pista: pulsa el botón verde "Encender PC (Entrar en UEFI)".' : 'Pista: haz clic primero en el botón azul "Activar interruptor PSU (0 → I)".');
+      } else if (phase.id === 'srv_cpd' && isPhaseComplete(phase)) {
+        state.hintsUsed += 1;
+        logExamHint('power_on', 'Encendido Servidor 2U');
+        renderAll();
+        showToast('info', 'Pista: pulsa el botón "Encender Servidor 2U (UEFI / RAID / BMC)" en la parte superior derecha.');
       }
       return;
     }
@@ -2250,7 +2355,9 @@
     renderAll();
 
     const targetDesc = nextStep.ramSlotStep
-      ? 'en una ranura gris DDR5 (A2 o B2 para Dual Channel)'
+      ? (state.equipmentId === 'server'
+          ? 'en una ranura azul DDR5 ECC (A1 en CPU1 o C1 en CPU2 para equilibrio NUMA)'
+          : 'en una ranura gris DDR5 (A2 o B2 para Dual Channel)')
       : `en "${nextStep.target.label}"`;
     showToast('info', `💡 Pista: selecciona "${nextStep.label}" y colócalo ${targetDesc}.`, 5000);
   }
@@ -2264,9 +2371,9 @@
     }
     state.currentPhaseIndex = 0;
     state.maxReachedPhaseIndex = 0;
-    state.currentView = 'case_interior';
     state.completedSteps.clear();
     state.installedRamSlots = [];
+    state.currentView = computeActiveView();
     state.selectedPartId = null;
     state.hintStepId = null;
     state.psuSwitchOn = false;
@@ -2275,8 +2382,8 @@
     state.hintsUsed = 0;
     state.startTime = Date.now();
     const examOv = state.mode === 'exam' ? state.exam.overrides : null;
-    state.uefi = PCSim.UEFI.createInitialState(state.levelId, examOv);
-    state.os = PCSim.OSInstaller.createInitialState(state.levelId, examOv);
+    state.uefi = PCSim.UEFI.createInitialState(state.levelId, examOv, state.equipmentId);
+    state.os = PCSim.OSInstaller.createInitialState(state.levelId, examOv, state.equipmentId);
     state.exam.mistakesLog = [];
     state.exam.hintsLog = [];
     state.exam.phaseMistakes = {};
@@ -2382,9 +2489,17 @@
     saveLearnSession();
   }
 
-  /** Sincroniza el selector compacto de nivel, el desplegable de detalles y las etiquetas de nivel en el lanzador inicial. */
+  /** Sincroniza el selector de equipo + nivel, el desplegable de detalles y las etiquetas del lanzador inicial. */
   function syncWelcomeLevelUI() {
     const lvl = getLevel();
+    const eq = getEquipment();
+
+    document.querySelectorAll('#equipment-selector .equipment-card').forEach((c) => {
+      const isSelected = c.dataset.equipment === state.equipmentId;
+      c.classList.toggle('selected', isSelected);
+      c.setAttribute('aria-pressed', String(isSelected));
+    });
+
     const levelCards = document.querySelectorAll('#level-selector .level-card');
     levelCards.forEach((c) => {
       const isSelected = c.dataset.level === state.levelId;
@@ -2399,10 +2514,17 @@
       pane.classList.toggle('active', pane.dataset.levelDetail === state.levelId);
     });
 
+    const learnTitle = document.getElementById('welcome-learn-title');
+    if (learnTitle) learnTitle.textContent = state.equipmentId === 'server' ? 'Montar Servidor 2U' : 'Montar y Aprender';
+    const learnSub = document.getElementById('welcome-learn-sub');
+    if (learnSub) learnSub.textContent = eq.learnSub;
+    const examSub = document.getElementById('welcome-exam-sub');
+    if (examSub) examSub.textContent = eq.examSub;
+
     ['welcome-learn-level-chip', 'welcome-exam-level-chip'].forEach((chipId) => {
       const chip = document.getElementById(chipId);
       if (!chip) return;
-      chip.textContent = `Nivel ${lvl.shortName || lvl.name}`;
+      chip.textContent = `${eq.shortName} · ${lvl.shortName || lvl.name}`;
       chip.classList.remove('fpb', 'smr', 'asir');
       chip.classList.add(state.levelId);
     });
@@ -2410,6 +2532,18 @@
 
   /* ============== INICIALIZACIÓN Y EVENTOS ============== */
   function initEvents() {
+    // Selector de equipo inicial (PC ATX / Servidor Rack 2U)
+    document.querySelectorAll('#equipment-selector .equipment-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const nextEq = card.dataset.equipment;
+        if (nextEq && nextEq !== state.equipmentId) {
+          state.equipmentId = nextEq;
+          resetSimulation(false, true);
+        }
+        syncWelcomeLevelUI();
+      });
+    });
+
     // Selector compacto de dificultad inicial + sincronización del desplegable y etiquetas
     const levelCards = document.querySelectorAll('#level-selector .level-card');
     levelCards.forEach((card) => {
@@ -2424,11 +2558,14 @@
       stopExamTimer();
       document.getElementById('difficulty-modal').classList.remove('active');
       if (!state.startTime) state.startTime = Date.now();
-      state.uefi = PCSim.UEFI.createInitialState(state.levelId);
-      state.os = PCSim.OSInstaller.createInitialState(state.levelId);
+      const phases = getActivePhases();
+      if (state.currentPhaseIndex >= phases.length) state.currentPhaseIndex = 0;
+      state.currentView = computeActiveView();
+      state.uefi = PCSim.UEFI.createInitialState(state.levelId, null, state.equipmentId);
+      state.os = PCSim.OSInstaller.createInitialState(state.levelId, null, state.equipmentId);
       ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization', 'uefi_save', 'os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account', 'os_install', 'os_verify'].forEach((id) => state.completedSteps.delete(id));
       renderAll();
-      showToast('info', `Modo Aprender (${getLevel().name}) activado. Empieza por la Fase 1: Fuente de Alimentación.`);
+      showToast('info', `Modo Aprender (${getEquipment().name} · ${getLevel().shortName}) activado. Empieza por ${phases[0].title}.`);
     });
 
     document.getElementById('btn-welcome-compat').addEventListener('click', () => {
@@ -2492,15 +2629,19 @@
       setTimeout(cleanup, 4000);
     });
 
-    // Botones de la barra superior
-    document.getElementById('btn-change-level').addEventListener('click', () => {
+    // Botones de la barra superior (cambiar equipo o nivel)
+    const openSwitcher = () => {
       if (state.mode === 'exam') {
         openExamStartModal();
         return;
       }
+      renderResumeBanner();
       syncWelcomeLevelUI();
       document.getElementById('difficulty-modal').classList.add('active');
-    });
+    };
+    const eqBtn = document.getElementById('btn-change-equipment');
+    if (eqBtn) eqBtn.addEventListener('click', openSwitcher);
+    document.getElementById('btn-change-level').addEventListener('click', openSwitcher);
 
     document.getElementById('btn-sound').addEventListener('click', (e) => {
       const next = !PCSim.Audio.isEnabled();
@@ -2645,7 +2786,16 @@
       openExamStartModal();
     });
 
-    // Selector de nivel dentro del modal de examen
+    // Selector de equipo y nivel dentro del modal de examen
+    const examEqBtns = document.querySelectorAll('#exam-equipment-pills .exam-lvl-btn');
+    examEqBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        examEqBtns.forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        state.exam.modalEquipment = btn.dataset.examEquipment;
+      });
+    });
+
     const examLvlBtns = document.querySelectorAll('#exam-level-pills .exam-lvl-btn');
     examLvlBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2661,7 +2811,7 @@
       const name = document.getElementById('exam-student-name').value.trim();
       const group = document.getElementById('exam-student-group').value.trim();
       if (!name) return;
-      startExamSession(name, group, state.exam.modalLevel);
+      startExamSession(name, group, state.exam.modalLevel, state.exam.modalEquipment);
     });
 
     document.getElementById('btn-mode-explore').addEventListener('click', () => {
@@ -2717,8 +2867,8 @@
   /** Arranca la aplicación una vez cargado el DOM inicializando UEFI, SO-Linux, Explorar, Pizarra y listeners. */
   document.addEventListener('DOMContentLoaded', () => {
     if (PCSim.SCORM) PCSim.SCORM.init();
-    state.uefi = PCSim.UEFI.createInitialState(state.levelId);
-    state.os = PCSim.OSInstaller.createInitialState(state.levelId);
+    state.uefi = PCSim.UEFI.createInitialState(state.levelId, null, state.equipmentId);
+    state.os = PCSim.OSInstaller.createInitialState(state.levelId, null, state.equipmentId);
     state.explore = PCSim.Explore.createInitialState();
     if (PCSim.Troubleshoot) state.troubleshoot = PCSim.Troubleshoot.createInitialState();
     if (PCSim.PsuCalc) state.psucalc = PCSim.PsuCalc.createInitialState();

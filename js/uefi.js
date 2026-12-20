@@ -30,18 +30,46 @@
     { id: 'usb', label: 'UEFI USB: Pendrive Instalador SO', tag: 'USB' }
   ];
 
-  /** Genera un estado UEFI limpio adaptado a las exigencias del nivel actual y a posibles variaciones de examen. */
-  function createInitialUefiState(levelId, examOverrides = null) {
+  const SERVER_BOOT_ORDER = [
+    { id: 'sata', label: 'RAID_0: Hardware RAID Array (4×2 TB Hot-Swap)', tag: 'RAID' },
+    { id: 'pxe', label: 'Network: Dual 10GbE PXE IPv4 (LACP)', tag: 'PXE' },
+    { id: 'nvme', label: 'NVMe M.2_1: Enterprise Boot SSD 1 TB', tag: 'NVMe' },
+    { id: 'usb', label: 'UEFI USB / BMC Virtual Media: SO-Linux Server', tag: 'USB' }
+  ];
+
+  function isValidPrivateIpv4(ip) {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec((ip || '').trim());
+    if (!m) return false;
+    const nums = m.slice(1).map(Number);
+    if (nums.some((n) => n < 0 || n > 255)) return false;
+    if (nums[3] === 0 || nums[3] === 255) return false;
+    return nums[0] === 10 || (nums[0] === 172 && nums[1] >= 16 && nums[1] <= 31) || (nums[0] === 192 && nums[1] === 168);
+  }
+
+  /** Genera un estado UEFI limpio adaptado al nivel, al equipo (`pc` | `server`) y a posibles variaciones de examen. */
+  function createInitialUefiState(levelId, examOverrides = null, equipmentId = 'pc') {
     const cfg = PCSim.LEVELS[levelId].uefi;
-    const bootOrder = (examOverrides && Array.isArray(examOverrides.uefiBootOrder) && examOverrides.uefiBootOrder.length === 4)
-      ? examOverrides.uefiBootOrder.map((d) => ({ ...d }))
-      : DEFAULT_BOOT_ORDER.map((d) => ({ ...d }));
+    const isServer = equipmentId === 'server';
+    const baseList = isServer ? SERVER_BOOT_ORDER : DEFAULT_BOOT_ORDER;
+    let bootOrder;
+    if (examOverrides && Array.isArray(examOverrides.uefiBootOrder) && examOverrides.uefiBootOrder.length === 4) {
+      bootOrder = examOverrides.uefiBootOrder.map((d) => {
+        const match = baseList.find((b) => b.id === d.id);
+        return match ? { ...match } : { ...d };
+      });
+    } else {
+      bootOrder = baseList.map((d) => ({ ...d }));
+    }
     return {
+      isServer,
       activeTab: 'main',
       dateValue: '2020-01-01',
       timeValue: '00:00',
       clockValidated: false,
       bootOrder,
+      raidLevel: 'none', // Solo Servidor Rack 2U: 'none' | 'raid5' | 'raid10'
+      bmcIp: '',         // Solo Servidor Rack 2U: IP privada de gestión BMC/IPMI
+      bmcValidated: false,
       csmEnabled: cfg.requireCsmDisabled ? true : false,
       fastBoot: true,
       secureBoot: false,
@@ -53,7 +81,9 @@
       virtIommu: false,
       smtEnabled: true,
       cStates: 'Auto',
-      selectedHelp: 'Navega por las pestañas Main, Advanced, Security y Boot para completar la configuración inicial del equipo.'
+      selectedHelp: isServer
+        ? 'Servidor Rack 2U: configura reloj, orden de arranque + RAID Hardware, seguridad + IP de gestión BMC/IPMI y virtualización.'
+        : 'Navega por las pestañas Main, Advanced, Security y Boot para completar la configuración inicial del equipo.'
     };
   }
 
@@ -108,17 +138,20 @@
   function evaluateCriteria(uefi, levelId) {
     const cfg = PCSim.LEVELS[levelId].uefi;
 
+    const isServer = !!uefi.isServer;
     const datetimeOk = !!uefi.clockValidated;
 
     const firstIsUsb = uefi.bootOrder[0]?.id === 'usb';
     const secondIsNvme = uefi.bootOrder[1]?.id === 'nvme';
     const csmOk = !cfg.requireCsmDisabled || !uefi.csmEnabled;
-    const bootOk = firstIsUsb && (!cfg.requireBootSecondNvme || secondIsNvme) && csmOk;
+    const raidOk = !isServer || (uefi.raidLevel === 'raid5' || uefi.raidLevel === 'raid10');
+    const bootOk = firstIsUsb && (!cfg.requireBootSecondNvme || secondIsNvme) && csmOk && raidOk;
 
     const secureBootOk = !!uefi.secureBoot;
     const tpmOk = !cfg.requireTpm || !!uefi.tpmEnabled;
     const passOk = !cfg.requireAdminPass || !!uefi.adminPassSet;
-    const securityOk = secureBootOk && tpmOk && passOk;
+    const bmcOk = !isServer || !!uefi.bmcValidated;
+    const securityOk = secureBootOk && tpmOk && passOk && bmcOk;
 
     const virtCpuOk = !!uefi.virtCpu;
     const iommuOk = !cfg.requireIommu || !!uefi.virtIommu;
@@ -129,7 +162,7 @@
       bootOk,
       securityOk,
       virtOk,
-      details: { firstIsUsb, secondIsNvme, csmOk, secureBootOk, tpmOk, passOk, virtCpuOk, iommuOk }
+      details: { firstIsUsb, secondIsNvme, csmOk, raidOk, secureBootOk, tpmOk, passOk, bmcOk, virtCpuOk, iommuOk }
     };
   }
 
@@ -141,20 +174,22 @@
 
     /** Autocompleta todos los ajustes válidos (solo usado por "Saltar fase" en Aprender). */
     applyAutoComplete(uefi, levelId) {
+      const baseList = uefi.isServer ? SERVER_BOOT_ORDER : DEFAULT_BOOT_ORDER;
+      const byId = (id) => ({ ...(baseList.find((d) => d.id === id) || baseList[0]) });
       uefi.dateValue = getTodayDateStr();
       uefi.timeValue = getNowTimeStr();
       uefi.clockValidated = true;
-      uefi.bootOrder = [
-        { id: 'usb', label: 'UEFI USB: Pendrive Instalador SO', tag: 'USB' },
-        { id: 'nvme', label: 'NVMe M.2_1: SSD PCIe 4.0 1 TB', tag: 'NVMe' },
-        { id: 'sata', label: 'SATA6G_1: SSD SATA 2.5" 500 GB', tag: 'SATA' },
-        { id: 'pxe', label: 'Network: Realtek PXE IPv4 LAN', tag: 'PXE' }
-      ];
+      uefi.bootOrder = [byId('usb'), byId('nvme'), byId('sata'), byId('pxe')];
       uefi.csmEnabled = false;
       uefi.secureBoot = true;
       uefi.tpmEnabled = true;
       uefi.adminPassSet = true;
       uefi.virtCpu = true;
+      if (uefi.isServer) {
+        uefi.raidLevel = 'raid10';
+        uefi.bmcIp = '10.10.0.50';
+        uefi.bmcValidated = true;
+      }
       if (PCSim.LEVELS[levelId].uefi.requireIommu) {
         uefi.virtIommu = true;
       }
@@ -174,17 +209,20 @@
 
       container.classList.remove('hidden');
       const uefi = state.uefi;
+      const isServer = !!uefi.isServer;
       const level = PCSim.LEVELS[state.levelId];
       const cfg = level.uefi;
       const status = evaluateCriteria(uefi, state.levelId);
-      const isDual = state.installedRamSlots.includes('A2') && state.installedRamSlots.includes('B2');
+      const isDual = isServer
+        ? (state.installedRamSlots.includes('A1') && state.installedRamSlots.includes('C1'))
+        : (state.installedRamSlots.includes('A2') && state.installedRamSlots.includes('B2'));
       const hintStep = state.hintStepId;
 
       const tabs = [
         { id: 'main', label: 'Main', ok: status.datetimeOk, stepId: 'uefi_datetime' },
         { id: 'advanced', label: 'Advanced', ok: status.virtOk, stepId: 'uefi_virtualization' },
-        { id: 'security', label: 'Security', ok: status.securityOk, stepId: 'uefi_security' },
-        { id: 'boot', label: 'Boot', ok: status.bootOk, stepId: 'uefi_boot' }
+        { id: 'security', label: isServer ? 'Security / BMC' : 'Security', ok: status.securityOk, stepId: 'uefi_security' },
+        { id: 'boot', label: isServer ? 'Boot / RAID' : 'Boot', ok: status.bootOk, stepId: 'uefi_boot' }
       ];
 
       const highlight = (stepId, conditionMissing) => {
@@ -201,16 +239,21 @@
           <div class="uefi-section-title">Información del sistema y reloj CMOS</div>
           <div class="uefi-row static">
             <span>BIOS / Firmware</span>
-            <strong>Hardware Simulator UEFI v2.40 (x64)</strong>
+            <strong>${isServer ? 'Server Rack 2U Enterprise UEFI + BMC v3.10' : 'Hardware Simulator UEFI v2.40 (x64)'}</strong>
           </div>
           <div class="uefi-row static">
             <span>Procesador</span>
-            <strong>Desktop 8-Core Processor @ 4.60 GHz</strong>
+            <strong>${isServer ? '2× Server Xeon/EPYC 24-Core (Dual-Socket · 48C/96T)' : 'Desktop 8-Core Processor @ 4.60 GHz'}</strong>
           </div>
           <div class="uefi-row static">
             <span>Memoria RAM</span>
-            <strong>32768 MB DDR5 (${isDual ? 'Dual Channel A2/B2' : 'Single Channel'})</strong>
+            <strong>${isServer ? `65536 MB DDR5 ECC RDIMM (${isDual ? 'NUMA Equilibrado A1/C1' : 'Sin equilibrar'})` : `32768 MB DDR5 (${isDual ? 'Dual Channel A2/B2' : 'Single Channel'})`}</strong>
           </div>
+          ${isServer ? `
+          <div class="uefi-row static">
+            <span>Fuentes Redundantes</span>
+            <strong class="txt-ok">2× 800 W 80 Plus Platinum (1+1 Redundant OK · PDU A+B)</strong>
+          </div>` : ''}
           <div class="uefi-divider"></div>
           <div class="uefi-row${highlight('uefi_datetime', !status.datetimeOk)}" data-help="Ajusta la fecha real del sistema. Una pila CMOS descargada o una placa nueva suele iniciar en una fecha antigua, provocando fallos en certificados HTTPS.">
             <span>System Date (Fecha)</span>
@@ -281,6 +324,19 @@
               <button type="button" id="uefi-btn-set-pass" class="uefi-btn primary">Guardar clave</button>
             </div>
           </div>
+          ${isServer ? `
+          <div class="uefi-divider"></div>
+          <div class="uefi-pass-box${highlight('uefi_security', !uefi.bmcValidated)}" data-help="Configura una dirección IPv4 privada fija (ej. 10.10.0.50 o 192.168.100.10) para el puerto dedicado BMC / IPMI (gestión fuera de banda).">
+            <div class="uefi-pass-title">
+              <span>Red de Gestión Remota BMC / IPMI (Out-of-Band)</span>
+              <small class="${uefi.bmcValidated ? 'txt-ok' : 'txt-warn'}">${uefi.bmcValidated ? `Activa: ${uefi.bmcIp} ✓` : 'IPv4 privada requerida'}</small>
+            </div>
+            <div class="uefi-pass-controls">
+              <input type="text" id="uefi-bmc-ip" class="uefi-input" placeholder="Ej. 10.10.0.50" value="${uefi.bmcIp}" />
+              ${cfg.allowAutoClock && state.mode !== 'exam' ? `<button type="button" id="uefi-btn-bmc-auto" class="uefi-btn subtle">Sugerir IP</button>` : ''}
+              <button type="button" id="uefi-btn-set-bmc" class="uefi-btn primary">Aplicar IP BMC</button>
+            </div>
+          </div>` : ''}
         `;
       } else if (uefi.activeTab === 'boot') {
         const bootItemsHtml = uefi.bootOrder
@@ -313,6 +369,17 @@
             <span>Fast Boot</span>
             <button type="button" class="uefi-toggle" data-uefi-toggle="fastBoot">${uefi.fastBoot ? 'Enabled' : 'Disabled'}</button>
           </div>
+          ${isServer ? `
+          <div class="uefi-divider"></div>
+          <div class="uefi-section-title">Controladora Hardware RAID (4×2 TB SAS/NVMe Hot-Swap)</div>
+          <div class="uefi-row${highlight('uefi_boot', !status.details.raidOk)}" data-help="Configura el volumen RAID Hardware sobre las 4 unidades frontales: RAID 5 ofrece 6 TB útiles tolerando 1 disco roto; RAID 10 ofrece 4 TB con máximo rendimiento IOPS.">
+            <span>Nivel RAID del Array Frontal</span>
+            <select id="uefi-raid-select" class="uefi-input">
+              <option value="none" ${uefi.raidLevel === 'none' ? 'selected' : ''}>Sin configurar (JBOD)</option>
+              <option value="raid5" ${uefi.raidLevel === 'raid5' ? 'selected' : ''}>RAID 5 (6 TB útiles · 1 fallo)</option>
+              <option value="raid10" ${uefi.raidLevel === 'raid10' ? 'selected' : ''}>RAID 10 (4 TB útiles · Máx. IOPS)</option>
+            </select>
+          </div>` : ''}
         `;
       }
 
@@ -350,11 +417,11 @@
               <p id="uefi-help-desc" class="uefi-help-desc">${uefi.selectedHelp}</p>
 
               <div class="uefi-checklist-box">
-                <div class="uefi-help-title">Objetivos Fase 8</div>
+                <div class="uefi-help-title">${isServer ? 'Objetivos Fase 6 (Servidor)' : 'Objetivos Fase 8'}</div>
                 <ul>
                   <li class="${status.datetimeOk ? 'ok' : ''}"><span>${status.datetimeOk ? '✓' : '○'}</span> Reloj (Main)</li>
-                  <li class="${status.bootOk ? 'ok' : ''}"><span>${status.bootOk ? '✓' : '○'}</span> Orden Boot</li>
-                  <li class="${status.securityOk ? 'ok' : ''}"><span>${status.securityOk ? '✓' : '○'}</span> Seguridad</li>
+                  <li class="${status.bootOk ? 'ok' : ''}"><span>${status.bootOk ? '✓' : '○'}</span> ${isServer ? 'Orden Boot + RAID' : 'Orden Boot'}</li>
+                  <li class="${status.securityOk ? 'ok' : ''}"><span>${status.securityOk ? '✓' : '○'}</span> ${isServer ? 'Seguridad + BMC' : 'Seguridad'}</li>
                   <li class="${status.virtOk ? 'ok' : ''}"><span>${status.virtOk ? '✓' : '○'}</span> Virtualización</li>
                 </ul>
               </div>
@@ -499,6 +566,50 @@
           callbacks.onUefiStepSync();
         });
       });
+
+      // Servidor Rack 2U: Red de gestión BMC / IPMI
+      const bmcInput = document.getElementById('uefi-bmc-ip');
+      if (bmcInput) {
+        bmcInput.addEventListener('input', () => { uefi.bmcIp = bmcInput.value; });
+      }
+      const bmcAuto = document.getElementById('uefi-btn-bmc-auto');
+      if (bmcAuto) {
+        bmcAuto.addEventListener('click', () => {
+          uefi.bmcIp = '10.10.0.50';
+          uefi.bmcValidated = true;
+          PCSim.Audio.snap();
+          callbacks.onUefiStepSync('IP de gestión BMC/IPMI configurada en 10.10.0.50.');
+        });
+      }
+      const bmcBtn = document.getElementById('uefi-btn-set-bmc');
+      if (bmcBtn) {
+        bmcBtn.addEventListener('click', () => {
+          const val = (bmcInput?.value || uefi.bmcIp || '').trim();
+          if (!isValidPrivateIpv4(val)) {
+            uefi.bmcValidated = false;
+            callbacks.onUefiError('Introduce una IPv4 privada válida para el puerto BMC/IPMI (ej. 10.10.0.50 o 192.168.100.10).', 'uefi_security');
+            return;
+          }
+          uefi.bmcIp = val;
+          uefi.bmcValidated = true;
+          PCSim.Audio.snap();
+          callbacks.onUefiStepSync(`Red fuera de banda BMC/IPMI activa en ${val}.`);
+        });
+      }
+
+      // Servidor Rack 2U: Nivel RAID Hardware
+      const raidSel = document.getElementById('uefi-raid-select');
+      if (raidSel) {
+        raidSel.addEventListener('change', () => {
+          uefi.raidLevel = raidSel.value;
+          PCSim.Audio.snap();
+          if (uefi.raidLevel === 'raid5' || uefi.raidLevel === 'raid10') {
+            callbacks.onUefiStepSync(`Volumen Hardware ${uefi.raidLevel.toUpperCase()} creado sobre los 4 discos Hot-Swap.`);
+          } else {
+            callbacks.onUefiStepSync();
+          }
+        });
+      }
 
       // Guardar y salir (F10)
       const saveBtn = document.getElementById('uefi-btn-save-exit');

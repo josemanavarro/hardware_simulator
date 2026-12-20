@@ -780,4 +780,541 @@
     { id: 'B1', label: 'DIMM B1', color: 'black', x: 62.95, y: 14.8, w: 1.7, h: 44.8, dualRecommended: false },
     { id: 'B2', label: 'DIMM B2 (Dual)', color: 'gray', x: 64.7, y: 14.8, w: 1.7, h: 44.8, dualRecommended: true }
   ];
+
+  /**
+   * Coordenadas porcentuales de los 4 zócalos DIMM DDR5 ECC primarios sobre `stage_server_mobo.jpg`.
+   * Las ranuras azules `A1 (CPU1)` y `C1 (CPU2)` son obligatorias en SMR/ASIR para equilibrar
+   * los nodos NUMA entre ambos procesadores (1 módulo por socket).
+   */
+  PCSim.SERVER_RAM_SLOTS = [
+    { id: 'A1', label: 'CPU1 · Canal A (Azul)', color: 'blue', x: 28.1, y: 18.2, w: 2.2, h: 41.2, dualRecommended: true },
+    { id: 'B1', label: 'CPU1 · Canal B (Sec.)', color: 'black', x: 46.5, y: 18.2, w: 2.2, h: 41.2, dualRecommended: false },
+    { id: 'C1', label: 'CPU2 · Canal C (Azul)', color: 'blue', x: 53.0, y: 18.2, w: 2.2, h: 41.2, dualRecommended: true },
+    { id: 'D1', label: 'CPU2 · Canal D (Sec.)', color: 'black', x: 72.8, y: 18.2, w: 2.2, h: 41.2, dualRecommended: false }
+  ];
+
+  /**
+   * Fases y pasos del perfil Servidor Rack 2U (7 fases · 38 pasos totales).
+   * Calibrados sobre `stage_server_mobo.jpg`, `stage_server_chassis.jpg` y `stage_server_io.jpg`.
+   */
+  PCSim.SERVER_PHASES = [
+    {
+      id: 'srv_mobo',
+      number: 1,
+      title: '1. PLACA DUAL-SOCKET SSI-EEB',
+      view: 'server_mobo',
+      summary: 'Preparamos la placa base de servidor en mesa antiestática instalando los dos procesadores Xeon/EPYC, memoria DDR5 ECC RDIMM equilibrada (NUMA), SSD M.2 de arranque y disipadores pasivos 2U.',
+      instructions: [
+        'Instala el Procesador #1 en el Socket izquierdo y el Procesador #2 en el Socket derecho alineando el triángulo dorado inferior izquierdo.',
+        'Inserta los 2 módulos de memoria DDR5 ECC RDIMM: en SMR/ASIR repártelos en las ranuras azules de ambos sockets (CPU1 Canal A y CPU2 Canal C) para equilibrar NUMA.',
+        'Instala el SSD M.2 NVMe de arranque/hipervisor en la ranura M.2_1.',
+        'Aplica pasta térmica en ambos procesadores y monta los disipadores pasivos 2U de perfil bajo.'
+      ],
+      steps: [
+        {
+          id: 'srv_cpu_1',
+          label: 'Procesador Servidor #1 (Socket 1)',
+          shortLabel: 'CPU 1 Xeon',
+          img: 'assets/parts/server_cpu.png',
+          requires: [],
+          target: { x: 33.4, y: 24.8, w: 11.6, h: 30.2, label: 'Socket LGA CPU 1' },
+          align: {
+            initialAngle: 90,
+            correctAngle: 0,
+            stepDeg: 90,
+            cue: 'Alinea la marca triangular dorada del bastidor con la esquina inferior izquierda del Socket 1.'
+          },
+          successMsg: 'Procesador de servidor #1 asentado en el Socket 1 y fijado con su bastidor LGA.'
+        },
+        {
+          id: 'srv_cpu_2',
+          label: 'Procesador Servidor #2 (Socket 2)',
+          shortLabel: 'CPU 2 Xeon',
+          img: 'assets/parts/server_cpu.png',
+          requires: [],
+          target: { x: 58.1, y: 24.8, w: 11.6, h: 30.2, label: 'Socket LGA CPU 2' },
+          align: {
+            initialAngle: 270,
+            correctAngle: 0,
+            stepDeg: 90,
+            cue: 'Orienta el segundo procesador con su triángulo de referencia igual que el Socket 1.'
+          },
+          successMsg: 'Procesador de servidor #2 instalado en el Socket 2. Arquitectura Dual-Socket lista.'
+        },
+        {
+          id: 'srv_ram_ecc_1',
+          label: 'RAM DDR5 ECC RDIMM #1 (32 GB)',
+          shortLabel: 'ECC RDIMM 1',
+          img: 'assets/parts/server_ram_ecc.png',
+          requires: [],
+          ramSlotStep: true,
+          align: {
+            initialAngle: 0,
+            correctAngle: 90,
+            stepDeg: 90,
+            cue: 'Gira el módulo ECC 90° en vertical haciendo coincidir su muesca DDR5 con la ranura azul.'
+          },
+          successMsg: 'Módulo DDR5 ECC RDIMM #1 bloqueado con corrección de errores de memoria activa.'
+        },
+        {
+          id: 'srv_ram_ecc_2',
+          label: 'RAM DDR5 ECC RDIMM #2 (32 GB)',
+          shortLabel: 'ECC RDIMM 2',
+          img: 'assets/parts/server_ram_ecc.png',
+          requires: ['srv_ram_ecc_1'],
+          ramSlotStep: true,
+          align: {
+            initialAngle: 180,
+            correctAngle: 90,
+            stepDeg: 90,
+            cue: 'Orienta el segundo módulo RDIMM en vertical para equilibrar el segundo nodo NUMA.'
+          },
+          successMsg: '64 GB DDR5 ECC RDIMM instalados en configuración equilibrada Dual-CPU.'
+        },
+        {
+          id: 'srv_m2_boot',
+          label: 'SSD M.2 NVMe Arranque / SO',
+          shortLabel: 'M.2 Boot',
+          img: 'assets/parts/m2_ssd.png',
+          requires: [],
+          target: { x: 32.8, y: 66.2, w: 15.6, h: 6.0, label: 'Ranura M.2_1 NVMe (Arranque)' },
+          align: {
+            initialAngle: 180,
+            correctAngle: 0,
+            stepDeg: 90,
+            cue: 'Los contactos dorados M-Key deben apuntar hacia el conector derecho de la ranura M.2.'
+          },
+          successMsg: 'SSD M.2 NVMe de arranque instalado y fijado sobre el separador de la placa.'
+        },
+        {
+          id: 'srv_paste',
+          label: 'Pasta Térmica (Dual-CPU)',
+          shortLabel: 'Pasta Dual',
+          img: 'assets/parts/thermal_paste.png',
+          requires: ['srv_cpu_1', 'srv_cpu_2'],
+          target: { x: 33.4, y: 24.8, w: 11.6, h: 30.2, label: 'IHS CPU 1 (aplica a ambos)' },
+          extraTargets: [
+            { x: 58.1, y: 24.8, w: 11.6, h: 30.2, label: 'IHS CPU 2' }
+          ],
+          successMsg: 'Pasta térmica de alta conductividad aplicada uniformemente sobre ambos IHS.'
+        },
+        {
+          id: 'srv_heatsinks',
+          label: 'Disipadores Pasivos 2U (x2)',
+          shortLabel: 'Disipadores 2U',
+          img: 'assets/parts/server_heatsink.png',
+          requires: ['srv_paste'],
+          target: { x: 32.2, y: 24.0, w: 13.8, h: 31.8, label: 'Anclaje Disipador CPU 1' },
+          extraTargets: [
+            { x: 57.0, y: 24.0, w: 13.8, h: 31.8, label: 'Anclaje Disipador CPU 2' }
+          ],
+          align: {
+            initialAngle: 90,
+            correctAngle: 0,
+            stepDeg: 90,
+            cue: 'Las aletas paralelas deben quedar alineadas con el túnel de aire frontal → trasero.'
+          },
+          successMsg: 'Disipadores pasivos 2U atornillados en cruz. Placa lista para montar en el chasis Rack.'
+        }
+      ]
+    },
+    {
+      id: 'srv_chassis',
+      number: 2,
+      title: '2. CHASIS RACK 2U Y VENTILACIÓN',
+      view: 'server_chassis',
+      summary: 'Montamos la placa SSI-EEB ensamblada en el chasis Rack 2U, la aseguramos sobre los separadores de latón, insertamos el muro intermedio de 4 ventiladores hot-swap y colocamos el deflector de aire.',
+      instructions: [
+        'Coloca la placa Dual-Socket sobre los separadores de latón del chasis orientando su panel I/O hacia la parte trasera derecha.',
+        'Asegura la placa con los 10 tornillos de servidor.',
+        'Encaja el muro intermedio de 4 ventiladores Hot-Swap (refrigeración redundante N+1).',
+        'Coloca el deflector de aire (Air Shroud) sobre los procesadores y módulos ECC para canalizar el túnel de aire.'
+      ],
+      steps: [
+        {
+          id: 'srv_mobo_install',
+          label: 'Placa SSI-EEB Ensamblada',
+          shortLabel: 'Placa SSI-EEB',
+          img: 'assets/parts/server_mobo.png',
+          requires: [],
+          target: { x: 44.8, y: 18.6, w: 25.0, h: 62.5, label: 'Bandeja SSI-EEB (separadores)' },
+          align: {
+            initialAngle: 90,
+            correctAngle: 0,
+            stepDeg: 90,
+            cue: 'Orienta el bloque I/O trasero de la placa hacia el fondo derecho del chasis Rack 2U.'
+          },
+          successMsg: 'Placa base Dual-Socket asentada sobre los separadores metálicos del chasis 2U.'
+        },
+        {
+          id: 'srv_mobo_screws',
+          label: 'Tornillos Placa SSI-EEB (x10)',
+          shortLabel: 'Tornillos Placa',
+          img: 'assets/parts/screws.png',
+          requires: ['srv_mobo_install'],
+          sound: 'screw',
+          target: { x: 44.8, y: 18.6, w: 25.0, h: 62.5, label: 'Puntos de atornillado SSI-EEB' },
+          successMsg: 'Placa base fijada firmemente con los 10 tornillos y toma de tierra al chasis.'
+        },
+        {
+          id: 'srv_fan_wall',
+          label: 'Muro 4 Ventiladores Hot-Swap',
+          shortLabel: 'Ventiladores N+1',
+          img: 'assets/parts/server_fan_wall.png',
+          requires: [],
+          target: { x: 34.1, y: 16.5, w: 10.0, h: 67.3, label: 'Jaula central de ventiladores (4 módulos)' },
+          successMsg: 'Muro de 4 ventiladores Hot-Swap N+1 encajado en sus conectores blind-mate.'
+        },
+        {
+          id: 'srv_air_shroud',
+          label: 'Deflector de Aire (Air Shroud)',
+          shortLabel: 'Air Shroud',
+          img: 'assets/parts/server_air_shroud.png',
+          requires: ['srv_mobo_screws', 'srv_fan_wall'],
+          target: { x: 46.8, y: 26.5, w: 21.0, h: 38.0, label: 'Zona CPUs / RAM (túnel térmico)' },
+          successMsg: 'Deflector de aire encajado: canaliza el flujo frío desde los ventiladores a través de los disipadores 2U.'
+        }
+      ]
+    },
+    {
+      id: 'srv_expansion',
+      number: 3,
+      title: '3. RISERS PCIe Y CABLEADO INTERNO',
+      view: 'server_chassis',
+      summary: 'Instalamos las tarjetas de expansión en los risers horizontales (Controladora Hardware RAID y Dual 10GbE) y tendemos los cables internos Mini-SAS HD y de distribución de potencia PDB.',
+      instructions: [
+        'Inserta la tarjeta controladora Hardware RAID / HBA en el Riser PCIe 1 (zona trasera inferior).',
+        'Inserta la tarjeta de red Dual 10GbE SFP+ en el Riser PCIe 2.',
+        'Conecta el cable Mini-SAS HD desde la tarjeta RAID hasta el backplane frontal de discos.',
+        'Conecta el mazo de alimentación desde la placa distribuidora (PDB) hacia la placa base y el backplane.'
+      ],
+      steps: [
+        {
+          id: 'srv_raid_card',
+          label: 'Controladora Hardware RAID / HBA',
+          shortLabel: 'Tarjeta RAID',
+          img: 'assets/parts/server_raid_card.png?v=2',
+          requires: [],
+          target: { x: 70.4, y: 64.4, w: 17.6, h: 8.4, label: 'Riser PCIe 1 (RAID / HBA)' },
+          align: {
+            initialAngle: 180,
+            correctAngle: 0,
+            stepDeg: 90,
+            cue: 'El bracket metálico debe quedar hacia la trasera derecha y los puertos Mini-SAS hacia el interior.'
+          },
+          successMsg: 'Controladora Hardware RAID/HBA PCIe x8 instalada en el Riser 1.'
+        },
+        {
+          id: 'srv_nic_10g',
+          label: 'Tarjeta de Red Dual 10GbE SFP+',
+          shortLabel: 'NIC Dual 10G',
+          img: 'assets/parts/server_nic_10g.png?v=2',
+          requires: [],
+          target: { x: 70.4, y: 73.2, w: 17.6, h: 8.4, label: 'Riser PCIe 2 (Red Dual 10GbE)' },
+          align: {
+            initialAngle: 180,
+            correctAngle: 0,
+            stepDeg: 90,
+            cue: 'Alinea las jaulas SFP+ con la salida trasera del Riser 2.'
+          },
+          successMsg: 'Tarjeta Dual 10GbE SFP+ instalada para enlaces troncales de red y teaming.'
+        },
+        {
+          id: 'srv_cable_sas',
+          label: 'Cable Mini-SAS HD (SFF-8643)',
+          shortLabel: 'Mini-SAS HD',
+          img: 'assets/parts/server_cable_sas.png',
+          requires: ['srv_raid_card'],
+          target: { x: 26.8, y: 40.0, w: 4.0, h: 24.0, label: 'Backplane SAS frontal (SFF-8643)' },
+          successMsg: 'Cable Mini-SAS HD acoplado entre la controladora RAID y el backplane frontal (4 líneas 12 Gb/s).'
+        },
+        {
+          id: 'srv_cable_pdb',
+          label: 'Mazo Alimentación PDB (24p + 2×EPS)',
+          shortLabel: 'Alimentación PDB',
+          img: 'assets/parts/cable_atx24.png',
+          requires: [],
+          target: { x: 64.0, y: 20.0, w: 6.4, h: 20.0, label: 'Cabezal de potencia placa / PDB' },
+          successMsg: 'Cableado interno PDB (ATX 24p + doble EPS 8p CPU + energía backplane) conectado.'
+        }
+      ]
+    },
+    {
+      id: 'srv_hotswap',
+      number: 4,
+      title: '4. HOT-SWAP Y FUENTES 1+1',
+      view: 'server_io',
+      summary: 'Con el servidor montado, deslizamos las 4 unidades empresariales SAS/NVMe en sus bahías frontales Hot-Swap para el array RAID e insertamos los 2 módulos de fuente redundante 80 Plus Platinum.',
+      instructions: [
+        'Inserta los 4 discos empresariales en sus caddies Hot-Swap (Bahías 0 a 3 en el panel frontal superior) cerrando su pestillo naranja/azul.',
+        'Desliza el Módulo PSU Redundante #1 (800 W 80 Plus Platinum) en la Bahía PSU 1 (panel trasero inferior izquierdo).',
+        'Desliza el Módulo PSU Redundante #2 en la Bahía PSU 2 para garantizar tolerancia a fallos 1+1.'
+      ],
+      steps: [
+        {
+          id: 'srv_hdd_1',
+          label: 'Disco SAS/NVMe 2 TB (Bahía 0)',
+          shortLabel: 'Disco Bahía 0',
+          img: 'assets/parts/server_hdd_caddy.png',
+          requires: [],
+          target: { x: 10.4, y: 22.0, w: 19.3, h: 21.0, label: 'Bahía Hot-Swap 0' },
+          successMsg: 'Disco empresarial #1 encajado en la Bahía Hot-Swap 0 (miembro RAID).'
+        },
+        {
+          id: 'srv_hdd_2',
+          label: 'Disco SAS/NVMe 2 TB (Bahía 1)',
+          shortLabel: 'Disco Bahía 1',
+          img: 'assets/parts/server_hdd_caddy.png',
+          requires: [],
+          target: { x: 30.3, y: 22.0, w: 19.4, h: 21.0, label: 'Bahía Hot-Swap 1' },
+          successMsg: 'Disco empresarial #2 encajado en la Bahía Hot-Swap 1.'
+        },
+        {
+          id: 'srv_hdd_3',
+          label: 'Disco SAS/NVMe 2 TB (Bahía 2)',
+          shortLabel: 'Disco Bahía 2',
+          img: 'assets/parts/server_hdd_caddy.png',
+          requires: [],
+          target: { x: 50.3, y: 22.0, w: 19.4, h: 21.0, label: 'Bahía Hot-Swap 2' },
+          successMsg: 'Disco empresarial #3 encajado en la Bahía Hot-Swap 2.'
+        },
+        {
+          id: 'srv_hdd_4',
+          label: 'Disco SAS/NVMe 2 TB (Bahía 3)',
+          shortLabel: 'Disco Bahía 3',
+          img: 'assets/parts/server_hdd_caddy.png',
+          requires: [],
+          target: { x: 70.3, y: 22.0, w: 19.3, h: 21.0, label: 'Bahía Hot-Swap 3' },
+          successMsg: '4 discos Hot-Swap instalados: array de 4×2 TB listo para configurar RAID 5 o RAID 10.'
+        },
+        {
+          id: 'srv_psu_1',
+          label: 'Fuente Redundante 800W #1 (CRPS)',
+          shortLabel: 'PSU Hot-Swap 1',
+          img: 'assets/parts/server_psu_redundant.png',
+          requires: [],
+          target: { x: 9.9, y: 56.2, w: 12.6, h: 22.6, label: 'Bahía PSU 1 (Trasera izq.)' },
+          successMsg: 'Módulo PSU Redundante #1 (80 Plus Platinum) bloqueado en la Bahía 1.'
+        },
+        {
+          id: 'srv_psu_2',
+          label: 'Fuente Redundante 800W #2 (1+1)',
+          shortLabel: 'PSU Hot-Swap 2',
+          img: 'assets/parts/server_psu_redundant.png',
+          requires: [],
+          target: { x: 22.9, y: 56.2, w: 12.6, h: 22.6, label: 'Bahía PSU 2 (Redundancia 1+1)' },
+          successMsg: 'Módulo PSU Redundante #2 instalado. Redundancia eléctrica 1+1 activa ante fallos.'
+        }
+      ]
+    },
+    {
+      id: 'srv_cpd',
+      number: 5,
+      title: '5. CIERRE 2U Y CABLEADO CPD',
+      view: 'server_chassis',
+      summary: 'Cerramos la tapa superior del chasis Rack 2U para sellar el túnel de presión térmica, conectamos la gestión remota BMC/IPMI, el doble enlace de red y las dos líneas eléctricas a PDU distintas.',
+      instructions: [
+        'Coloca la tapa metálica superior del servidor 2U (pestillo azul) para cerrar el túnel de refrigeración.',
+        'En el panel trasero, conecta el cable dedicado al puerto BMC / IPMI (marco azul/rojo) para administración fuera de banda.',
+        'Conecta el doble enlace Ethernet LAN 1 + LAN 2 (teaming/bonding).',
+        'Conecta los 2 cables de corriente IEC C13 a PSU 1 (PDU A) y PSU 2 (PDU B) como buena práctica de redundancia eléctrica.',
+        'Pulsa el botón Power del panel frontal superior para arrancar el servidor y entrar en UEFI / RAID / BMC.'
+      ],
+      steps: [
+        {
+          id: 'srv_top_cover',
+          label: 'Tapa Superior Chasis Rack 2U',
+          shortLabel: 'Tapa 2U',
+          img: 'assets/parts/server_top_cover.png',
+          requires: [],
+          subView: 'server_chassis',
+          target: { x: 12.8, y: 14.2, w: 77.6, h: 71.8, label: 'Chasis Rack 2U (cierre túnel térmico)' },
+          successMsg: 'Tapa superior 2U bloqueada. Pasamos a los paneles externos para el cableado de CPD.'
+        },
+        {
+          id: 'srv_ext_bmc',
+          label: 'Cable Gestión Remota BMC / IPMI',
+          shortLabel: 'BMC / IPMI',
+          img: 'assets/parts/cable_ethernet.png',
+          requires: ['srv_top_cover'],
+          subView: 'server_io',
+          target: { x: 57.2, y: 70.0, w: 4.3, h: 7.2, label: 'Puerto dedicado BMC / IPMI (marco azul/rojo)' },
+          successMsg: 'Gestión fuera de banda BMC/IPMI conectada (permite consola KVM y control eléctrico remoto).'
+        },
+        {
+          id: 'srv_ext_lan',
+          label: 'Doble Enlace Red LAN (Bonding)',
+          shortLabel: 'LAN 1+2 Bond',
+          img: 'assets/parts/cable_ethernet.png',
+          requires: ['srv_top_cover'],
+          subView: 'server_io',
+          target: { x: 49.8, y: 70.0, w: 7.4, h: 7.2, label: 'Puertos LAN 1 y LAN 2 (Teaming)' },
+          successMsg: 'Doble enlace de red conectado en LAN 1 + LAN 2 para tolerancia a fallos (LACP/Bonding).'
+        },
+        {
+          id: 'srv_ext_ac_a',
+          label: 'Cable AC IEC C13 — PDU A (PSU 1)',
+          shortLabel: 'AC → PDU A',
+          img: 'assets/parts/cable_power.png',
+          requires: ['srv_top_cover'],
+          subView: 'server_io',
+          target: { x: 13.8, y: 68.5, w: 6.4, h: 8.0, label: 'Toma IEC C14 — PSU 1 (PDU A)' },
+          successMsg: 'PSU 1 alimentada desde la rama eléctrica PDU A (LED verde standby activo).'
+        },
+        {
+          id: 'srv_ext_ac_b',
+          label: 'Cable AC IEC C13 — PDU B (PSU 2)',
+          shortLabel: 'AC → PDU B',
+          img: 'assets/parts/cable_power.png',
+          requires: ['srv_top_cover'],
+          subView: 'server_io',
+          target: { x: 26.8, y: 68.5, w: 6.4, h: 8.0, label: 'Toma IEC C14 — PSU 2 (PDU B)' },
+          successMsg: 'PSU 2 alimentada desde PDU B independiente. ¡Pulsa el botón Power frontal para encender el servidor!'
+        }
+      ]
+    },
+    {
+      id: 'uefi',
+      number: 6,
+      title: '6. UEFI, RAID HARDWARE Y BMC',
+      view: 'uefi_setup',
+      isUefiPhase: true,
+      summary: 'En el firmware del Servidor Rack 2U configuramos fecha/hora, orden de arranque UEFI y volumen RAID Hardware sobre los 4 discos hot-swap, la IP de gestión BMC/IPMI, seguridad (Secure Boot/TPM) y virtualización VT-x/VT-d.',
+      instructions: [
+        'Pestaña Main: ajusta la Fecha y la Hora del servidor (crítico para logs y certificados).',
+        'Pestaña Boot / RAID: coloca USB en 1ª posición, NVMe en 2ª y selecciona el nivel RAID Hardware (RAID 5 o RAID 10) para los 4 discos hot-swap.',
+        'Pestaña Security / BMC: activa Secure Boot, configura la IP estática de gestión remota BMC/IPMI (ej. 10.10.0.50) y clave de administrador.',
+        'Pestaña Advanced: habilita VT-x / AMD-V (y VT-d / IOMMU en ASIR para passthrough de tarjetas PCIe).',
+        'Pulsa "F10 · Guardar cambios y salir" para arrancar el instalador de SO-Linux Server.'
+      ],
+      steps: [
+        {
+          id: 'uefi_datetime',
+          label: 'Fecha y hora del servidor',
+          shortLabel: 'Fecha y Hora',
+          svgIcon: CABLE_ICONS.uefi_clock,
+          uefiTab: 'main',
+          requires: []
+        },
+        {
+          id: 'uefi_boot',
+          label: 'Arranque UEFI y Array RAID (4×2 TB)',
+          shortLabel: 'Boot + RAID',
+          svgIcon: CABLE_ICONS.uefi_boot,
+          uefiTab: 'boot',
+          requires: []
+        },
+        {
+          id: 'uefi_security',
+          label: 'Seguridad UEFI y Red BMC / IPMI',
+          shortLabel: 'Seg. + BMC',
+          svgIcon: CABLE_ICONS.uefi_security,
+          uefiTab: 'security',
+          requires: []
+        },
+        {
+          id: 'uefi_virtualization',
+          label: 'Virtualización (VT-x / VT-d IOMMU)',
+          shortLabel: 'Virtualización',
+          svgIcon: CABLE_ICONS.uefi_virt,
+          uefiTab: 'advanced',
+          requires: []
+        },
+        {
+          id: 'uefi_save',
+          label: 'Guardar y salir (F10)',
+          shortLabel: 'Guardar F10',
+          svgIcon: CABLE_ICONS.uefi_save,
+          uefiAction: 'save',
+          requires: ['uefi_datetime', 'uefi_boot', 'uefi_security', 'uefi_virtualization']
+        }
+      ]
+    },
+    {
+      id: 'os_install',
+      number: 7,
+      title: '7. INSTALACIÓN SO-LINUX SERVER',
+      view: 'os_install',
+      isOsPhase: true,
+      summary: 'El Servidor Rack 2U ha arrancado el instalador de SO-Linux Server 24.04 LTS detectando el SSD M.2 NVMe y el volumen RAID Hardware. Completa red, servicios de servidor, particionado GPT, cuenta y terminal.',
+      instructions: [
+        'Idioma y teclado: Español (España) y zona horaria Europe/Madrid.',
+        'Red del servidor: configura la interfaz (en ASIR asigna IPv4 estática válida).',
+        'Perfil de software: selecciona perfil Servidor con OpenSSH Server y utilidades de administración.',
+        'Particionado GPT: configura particiones sobre el NVMe (o LVM/LUKS en ASIR) manteniendo el volumen RAID de datos.',
+        'Cuenta y terminal: crea la cuenta de administrador, arranca GRUB UEFI y ejecuta los comandos de verificación.'
+      ],
+      steps: [
+        {
+          id: 'os_locale',
+          label: 'Idioma, teclado y zona horaria',
+          shortLabel: 'Idioma / ES',
+          svgIcon: CABLE_ICONS.os_locale,
+          osStep: 'locale',
+          requires: []
+        },
+        {
+          id: 'os_network',
+          label: 'Configuración de red del servidor',
+          shortLabel: 'Red / IP',
+          svgIcon: CABLE_ICONS.os_network,
+          osStep: 'network',
+          requires: []
+        },
+        {
+          id: 'os_software',
+          label: 'Perfil Servidor y servicios (SSH/KVM)',
+          shortLabel: 'Servicios',
+          svgIcon: CABLE_ICONS.os_software,
+          osStep: 'software',
+          requires: []
+        },
+        {
+          id: 'os_partitions',
+          label: 'Particionado GPT (NVMe + Array RAID)',
+          shortLabel: 'Particiones',
+          svgIcon: CABLE_ICONS.os_partitions,
+          osStep: 'partitions',
+          requires: []
+        },
+        {
+          id: 'os_account',
+          label: 'Cuenta de administrador y hostname',
+          shortLabel: 'Cuenta',
+          svgIcon: CABLE_ICONS.os_account,
+          osStep: 'account',
+          requires: []
+        },
+        {
+          id: 'os_install',
+          label: 'Resumen e instalación SO-Linux Server',
+          shortLabel: 'Instalar SO',
+          svgIcon: CABLE_ICONS.os_install,
+          osStep: 'summary',
+          requires: ['os_locale', 'os_network', 'os_software', 'os_partitions', 'os_account']
+        },
+        {
+          id: 'os_verify',
+          label: 'Arranque GRUB y terminal de servidor',
+          shortLabel: 'GRUB / Shell',
+          svgIcon: CABLE_ICONS.os_terminal,
+          osStep: 'terminal',
+          requires: ['os_install']
+        }
+      ]
+    }
+  ];
+
+  PCSim.EQUIPMENT_PHASES = {
+    pc: PCSim.PHASES,
+    server: PCSim.SERVER_PHASES
+  };
+
+  PCSim.getPhases = function getPhases(equipmentId) {
+    return (equipmentId === 'server') ? PCSim.SERVER_PHASES : PCSim.PHASES;
+  };
+
+  PCSim.getRamSlots = function getRamSlots(equipmentId) {
+    return (equipmentId === 'server') ? PCSim.SERVER_RAM_SLOTS : PCSim.RAM_SLOTS;
+  };
 })(window);

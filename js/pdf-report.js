@@ -200,7 +200,8 @@
     fillRect(54, 52, 15, 3, 112, 108, 94);   // Ranura frontal
 
     text('HARDWARE SIMULATOR', 86, 31, 15.5, 'F2', [255, 255, 255]);
-    text(`EVALUACIÓN POR CRITERIOS · MÓDULO ${report.moduleCode || ''} (ANDALUCÍA)`, 86, 47, 9, 'F2', [186, 230, 253]);
+    const eqTag = report.equipmentName ? ` · ${report.equipmentName.toUpperCase()}` : '';
+    text(`EVALUACIÓN POR CRITERIOS · MÓDULO ${report.moduleCode || ''}${eqTag}`, 86, 47, 8.6, 'F2', [186, 230, 253]);
     text(report.moduleName || report.levelName, 86, 61, 8.8, 'F1', [224, 242, 254]);
     text(report.regulation || '', 86, 74, 7.6, 'F1', [148, 197, 235]);
 
@@ -498,7 +499,7 @@
       .map((c) => `${c.code}: ${c.score.toFixed(2).replace('.', ',')}`)
       .join(' | ');
     return [
-      `HARDWARE SIMULATOR — MÓD. ${report.moduleCode} (${report.levelName})`,
+      `HARDWARE SIMULATOR — MÓD. ${report.moduleCode} (${report.levelName}${report.equipmentName ? ' · ' + report.equipmentName : ''})`,
       `Alumno/a: ${report.studentName}${report.studentGroup ? ' (' + report.studentGroup + ')' : ''}`,
       `Nota global: ${report.score.toFixed(2).replace('.', ',')} / 10 (${report.gradeLabel}) · Tiempo: ${report.durationText}${report.studyTimeText ? ' · Estudio acumulado: ' + report.studyTimeText : ''} · Errores: ${report.mistakes} · Pistas: ${report.hintsUsed || 0}`,
       `CE: ${ceLine}`,
