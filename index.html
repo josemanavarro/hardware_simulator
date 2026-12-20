@@ -6,7 +6,8 @@
   Aplicación web 100 % estática y offline (sin servidor ni bundler), compatible
   con `file://`, GitHub Pages y Paquete SCORM 1.2 en Moodle (`imsmanifest.xml`).
   Organización del documento:
-   1. #difficulty-modal : Pantalla de bienvenida y selector de nivel (FPB/SMR/ASIR).
+   1. #difficulty-modal : Pantalla de inicio en 2 pasos (selector compacto de nivel
+                          FPB/SMR/ASIR con desplegable técnico + lanzador grande de modos).
    2. #app-shell        : Interfaz principal (barra superior con Pizarra y
                           Daltonismo + sidebar con 5 modos independientes +
                           escenario 16:9 con capas + alfombrilla antiestática).
@@ -26,17 +27,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hardware Simulator — Simulador Interactivo de Montaje PC</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-retro-pc.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=11" />
+  <link rel="stylesheet" href="css/styles.css?v=13" />
 </head>
 <body>
-  <!-- PANTALLA / MODAL DE SELECCIÓN DE NIVEL AL INICIAR -->
+  <!-- PANTALLA / MODAL DE INICIO EN 2 PASOS (NIVEL + SELECCIÓN DE ACTIVIDAD) -->
   <div id="difficulty-modal" class="modal-backdrop active" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
     <div class="welcome-card">
       <div class="welcome-header">
         <div class="brand-lockup">
           <img class="retro-pc-logo large" src="assets/logo-retro-pc.svg" alt="Icono Hardware Simulator" draggable="false" />
           <div class="brand-text">
-            <span class="brand-name">HARDWARE SIMULATOR</span>
+            <h1 id="welcome-title" class="brand-name">HARDWARE SIMULATOR</h1>
             <span class="brand-sub">MONTAJE DE EQUIPOS, UEFI &amp; SO-LINUX</span>
           </div>
         </div>
@@ -44,65 +45,6 @@
       </div>
 
       <div class="welcome-body">
-        <h1 id="welcome-title">Simulador Interactivo de Montaje de Equipos</h1>
-        <p class="welcome-lead">
-          Aprende a ensamblar y configurar paso a paso un ordenador de escritorio moderno a través de <strong>9 fases completas</strong> (montaje hardware + configuración UEFI/BIOS + instalación de <strong>SO-Linux</strong>).
-          Selecciona el nivel formativo para ajustar las ayudas visuales, las comprobaciones técnicas y el rigor del montaje:
-        </p>
-
-        <div class="level-grid" id="level-selector">
-          <button type="button" class="level-card" data-level="fpb">
-            <div class="level-top">
-              <span class="level-pill fpb">Iniciación</span>
-              <span class="level-check" aria-hidden="true">✓</span>
-            </div>
-            <h2>FP Básica</h2>
-            <p class="level-desc">Entorno guiado paso a paso para familiarizarse con cada componente y su ubicación.</p>
-            <ul class="level-features">
-              <li>Zonas destino resaltadas y etiquetadas</li>
-              <li>Indicador verde de alineación en la ruleta</li>
-              <li>RAM flexible (con aviso de Dual Channel)</li>
-              <li>Panel frontal (<code>F_PANEL</code>) simplificado en bloque</li>
-              <li>UEFI guiada (reloj asistido, 1º USB, Secure Boot y VT-x)</li>
-              <li><strong>SO-Linux guiado</strong> (disco NVMe automático, DHCP y cuenta)</li>
-            </ul>
-          </button>
-
-          <button type="button" class="level-card selected" data-level="smr">
-            <div class="level-top">
-              <span class="level-pill smr">Recomendado · Estándar</span>
-              <span class="level-check" aria-hidden="true">✓</span>
-            </div>
-            <h2>SMR</h2>
-            <p class="level-desc">Nivel de Ciclo Medio: montaje realista con validación técnica y reconocimiento de conectores.</p>
-            <ul class="level-features">
-              <li>Destinos visibles sin etiqueta de chivato</li>
-              <li>Orientación obligatoria (CPU, RAM, M.2, cables)</li>
-              <li><strong>Dual Channel obligatorio</strong> (ranuras A2 y B2)</li>
-              <li>Zoom de <code>F_PANEL</code> por bloques + vídeo en GPU</li>
-              <li>UEFI: reloj, Boot USB→NVMe, Secure Boot, TPM, clave y VT-x</li>
-              <li><strong>SO-Linux</strong>: particionado manual GPT (<code>EFI</code>, <code>/</code>, <code>swap</code>)</li>
-            </ul>
-          </button>
-
-          <button type="button" class="level-card" data-level="asir">
-            <div class="level-top">
-              <span class="level-pill asir">Técnico · Exigente</span>
-              <span class="level-check" aria-hidden="true">✓</span>
-            </div>
-            <h2>ASIR</h2>
-            <p class="level-desc">Nivel de Ciclo Superior: sin pistas visuales en el chasis y verificación estricta de taller.</p>
-            <ul class="level-features">
-              <li>Sin resaltado de zonas destino en el equipo</li>
-              <li>Chapa I/O y orden de seguridad eléctrica obligatorios</li>
-              <li><code>F_PANEL</code> <strong>pin a pin</strong> respetando polaridad <code>+/−</code></li>
-              <li>Registro de incidencias técnicas y valoración final</li>
-              <li>UEFI estricta: CSM desactivado, clave robusta y <code>VT-d/IOMMU</code></li>
-              <li><strong>SO-Linux ASIR</strong>: GPT con <code>/home</code>, IP fija, <code>OpenSSH</code> y clave robusta</li>
-            </ul>
-          </button>
-        </div>
-
         <div id="resume-session-banner" class="resume-session-banner hidden">
           <div class="resume-session-info">
             <span class="resume-dot" aria-hidden="true">↺</span>
@@ -117,24 +59,150 @@
           </div>
         </div>
 
+        <!-- PASO 1: SELECTOR COMPACTO DE NIVEL + DESPLEGABLE DE DETALLES -->
+        <section class="welcome-step-block" aria-labelledby="step-level-heading">
+          <div class="welcome-step-label" id="step-level-heading">
+            <span class="step-num" aria-hidden="true">1</span>
+            <span>Nivel formativo</span>
+            <span class="step-note">Ajusta ayudas y rigor en Aprender y Examen</span>
+          </div>
+
+          <div class="level-segment-bar" id="level-selector" role="group" aria-label="Selector de nivel formativo">
+            <button type="button" class="level-card" data-level="fpb" aria-pressed="false">
+              <div class="level-compact-main">
+                <span class="level-title">FP Básica</span>
+                <span class="level-pill fpb">Iniciación</span>
+              </div>
+              <span class="level-check" aria-hidden="true">✓</span>
+            </button>
+
+            <button type="button" class="level-card selected" data-level="smr" aria-pressed="true">
+              <div class="level-compact-main">
+                <span class="level-title">SMR</span>
+                <span class="level-pill smr">Estándar</span>
+              </div>
+              <span class="level-check" aria-hidden="true">✓</span>
+            </button>
+
+            <button type="button" class="level-card" data-level="asir" aria-pressed="false">
+              <div class="level-compact-main">
+                <span class="level-title">ASIR</span>
+                <span class="level-pill asir">Técnico</span>
+              </div>
+              <span class="level-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+
+          <details id="level-details-accordion" class="level-details-accordion">
+            <summary>
+              <span class="details-caret" aria-hidden="true">▸</span>
+              <span>Ver detalles del nivel <strong id="level-details-name">SMR</strong></span>
+              <span class="details-summary-hint" id="level-details-hint">Ayudas, Dual Channel, F_PANEL, UEFI y SO-Linux</span>
+            </summary>
+            <div class="level-details-panel">
+              <div class="level-detail-pane" data-level-detail="fpb">
+                <p class="level-desc">Entorno guiado paso a paso para familiarizarse con cada componente y su ubicación.</p>
+                <ul class="level-features">
+                  <li>Zonas destino resaltadas y etiquetadas</li>
+                  <li>Indicador verde de alineación en la ruleta</li>
+                  <li>RAM flexible (con aviso de Dual Channel)</li>
+                  <li><code>F_PANEL</code> simplificado en bloque</li>
+                  <li>UEFI guiada (reloj asistido, 1º USB, Secure Boot y VT-x)</li>
+                  <li><strong>SO-Linux guiado</strong> (NVMe automático, DHCP y cuenta)</li>
+                </ul>
+              </div>
+
+              <div class="level-detail-pane active" data-level-detail="smr">
+                <p class="level-desc">Nivel de Ciclo Medio: montaje realista con validación técnica y reconocimiento de conectores.</p>
+                <ul class="level-features">
+                  <li>Destinos visibles sin etiqueta de chivato</li>
+                  <li>Orientación obligatoria (CPU, RAM, M.2 y cables)</li>
+                  <li><strong>Dual Channel obligatorio</strong> (ranuras A2 y B2)</li>
+                  <li>Zoom <code>F_PANEL</code> por pares + vídeo en GPU</li>
+                  <li>UEFI: reloj, Boot USB→NVMe, Secure Boot, TPM, clave y VT-x</li>
+                  <li><strong>SO-Linux</strong>: particionado manual GPT (<code>EFI</code>, <code>/</code>, <code>swap</code>)</li>
+                </ul>
+              </div>
+
+              <div class="level-detail-pane" data-level-detail="asir">
+                <p class="level-desc">Nivel de Ciclo Superior: sin pistas visuales en el chasis y verificación estricta de taller.</p>
+                <ul class="level-features">
+                  <li>Sin resaltado de zonas destino en el equipo</li>
+                  <li>Chapa I/O y orden de seguridad eléctrica obligatorios</li>
+                  <li><code>F_PANEL</code> <strong>pin a pin</strong> con polaridad <code>+/−</code></li>
+                  <li>Registro de incidencias técnicas y valoración final</li>
+                  <li>UEFI estricta: CSM off, clave robusta y <code>VT-d/IOMMU</code></li>
+                  <li><strong>SO-Linux ASIR</strong>: GPT + <code>/home</code> + LVM/LUKS, IP fija y <code>OpenSSH</code></li>
+                </ul>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- PASO 2: LANZADOR PROTAGONISTA DE ACTIVIDADES -->
+        <section class="welcome-step-block welcome-actions-block" aria-labelledby="step-action-heading">
+          <div class="welcome-step-label" id="step-action-heading">
+            <span class="step-num" aria-hidden="true">2</span>
+            <span>¿Qué quieres hacer?</span>
+          </div>
+
+          <div class="action-primary-grid">
+            <button type="button" id="btn-start-sim" class="action-tile primary tile-learn">
+              <div class="tile-top-row">
+                <span class="tile-icon" aria-hidden="true">🛠️</span>
+                <span class="tile-level-chip smr" id="welcome-learn-level-chip">Nivel SMR</span>
+              </div>
+              <div class="tile-body">
+                <strong class="tile-title">Montar y Aprender</strong>
+                <span class="tile-sub">Práctica guiada en 9 fases: montaje ATX, UEFI/BIOS y SO-Linux.</span>
+              </div>
+              <span class="tile-cta">Empezar práctica →</span>
+            </button>
+
+            <button type="button" id="btn-welcome-exam" class="action-tile primary tile-exam">
+              <div class="tile-top-row">
+                <span class="tile-icon" aria-hidden="true">📝</span>
+                <span class="tile-level-chip smr" id="welcome-exam-level-chip">Nivel SMR</span>
+              </div>
+              <div class="tile-body">
+                <strong class="tile-title">Modo Examen</strong>
+                <span class="tile-sub">Evaluación cronometrada con nota BOJA e informe PDF para Moodle.</span>
+              </div>
+              <span class="tile-cta">Iniciar examen →</span>
+            </button>
+          </div>
+
+          <div class="action-secondary-grid">
+            <button type="button" id="btn-welcome-explore" class="action-tile secondary tile-explore">
+              <span class="tile-icon-sm" aria-hidden="true">🔍</span>
+              <strong class="tile-title-sm">Explorar piezas</strong>
+              <span class="tile-sub-sm">12 fichas y visor 3D</span>
+            </button>
+
+            <button type="button" id="btn-welcome-troubleshoot" class="action-tile secondary tile-troubleshoot">
+              <span class="tile-icon-sm" aria-hidden="true">🔧</span>
+              <strong class="tile-title-sm">Taller de Averías</strong>
+              <span class="tile-sub-sm">7 casos POST y LEDs</span>
+            </button>
+
+            <button type="button" id="btn-welcome-compat" class="action-tile secondary tile-compat" title="Detecta incompatibilidades hardware en presupuestos reales">
+              <span class="tile-icon-sm" aria-hidden="true">🧩</span>
+              <strong class="tile-title-sm">Compatibilidad</strong>
+              <span class="tile-sub-sm">6 retos de presupuesto</span>
+            </button>
+
+            <button type="button" id="btn-welcome-psucalc" class="action-tile secondary tile-psucalc">
+              <span class="tile-icon-sm" aria-hidden="true">⚡</span>
+              <strong class="tile-title-sm">Calc. PSU / SAI</strong>
+              <span class="tile-sub-sm">80 Plus y autonomía</span>
+            </button>
+          </div>
+        </section>
+
         <div class="welcome-footer">
           <div class="welcome-tip">
-            <span class="tip-icon">ℹ</span>
-            <span>Compatible con <strong>arrastrar y soltar</strong> o <strong>clic en componente → clic en destino</strong> (ideal para portátil, tablet o pizarra digital).</span>
-          </div>
-          <div class="welcome-actions">
-            <button type="button" id="btn-welcome-compat" class="btn-compat-cisco" title="Actividad previa: detecta incompatibilidades hardware en presupuestos reales">
-              🧩 Compatibilidad
-            </button>
-            <button type="button" id="btn-welcome-explore" class="btn-explore-cisco">
-              🔍 Explorar piezas
-            </button>
-            <button type="button" id="btn-welcome-exam" class="btn-exam-cisco">
-              📝 Modo Examen (PDF)
-            </button>
-            <button type="button" id="btn-start-sim" class="btn-primary-cisco">
-              Comenzar en Aprender →
-            </button>
+            <span class="tip-icon" aria-hidden="true">ℹ</span>
+            <span>Compatible con <strong>arrastrar y soltar</strong> o <strong>clic en componente → clic en destino</strong> (portátil, tablet y pizarra digital).</span>
           </div>
         </div>
       </div>
@@ -835,6 +903,6 @@
   <script src="js/study-hub.js?v=10"></script>
   <script src="js/pdf-report.js?v=10"></script>
   <script src="js/stage.js?v=10"></script>
-  <script src="js/app.js?v=11"></script>
+  <script src="js/app.js?v=12"></script>
 </body>
 </html>

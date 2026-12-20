@@ -2294,6 +2294,7 @@
 
     if (openDifficultyModal) {
       renderResumeBanner();
+      syncWelcomeLevelUI();
       document.getElementById('difficulty-modal').classList.add('active');
     }
     renderAll();
@@ -2381,15 +2382,40 @@
     saveLearnSession();
   }
 
+  /** Sincroniza el selector compacto de nivel, el desplegable de detalles y las etiquetas de nivel en el lanzador inicial. */
+  function syncWelcomeLevelUI() {
+    const lvl = getLevel();
+    const levelCards = document.querySelectorAll('#level-selector .level-card');
+    levelCards.forEach((c) => {
+      const isSelected = c.dataset.level === state.levelId;
+      c.classList.toggle('selected', isSelected);
+      c.setAttribute('aria-pressed', String(isSelected));
+    });
+
+    const detailsName = document.getElementById('level-details-name');
+    if (detailsName) detailsName.textContent = lvl.shortName || lvl.name;
+
+    document.querySelectorAll('#level-details-accordion .level-detail-pane').forEach((pane) => {
+      pane.classList.toggle('active', pane.dataset.levelDetail === state.levelId);
+    });
+
+    ['welcome-learn-level-chip', 'welcome-exam-level-chip'].forEach((chipId) => {
+      const chip = document.getElementById(chipId);
+      if (!chip) return;
+      chip.textContent = `Nivel ${lvl.shortName || lvl.name}`;
+      chip.classList.remove('fpb', 'smr', 'asir');
+      chip.classList.add(state.levelId);
+    });
+  }
+
   /* ============== INICIALIZACIÓN Y EVENTOS ============== */
   function initEvents() {
-    // Selector de dificultad inicial
+    // Selector compacto de dificultad inicial + sincronización del desplegable y etiquetas
     const levelCards = document.querySelectorAll('#level-selector .level-card');
     levelCards.forEach((card) => {
       card.addEventListener('click', () => {
-        levelCards.forEach((c) => c.classList.remove('selected'));
-        card.classList.add('selected');
         state.levelId = card.dataset.level;
+        syncWelcomeLevelUI();
       });
     });
 
@@ -2412,6 +2438,20 @@
     document.getElementById('btn-welcome-explore').addEventListener('click', () => {
       openExploreMode();
     });
+
+    const btnWelcomeTroubleshoot = document.getElementById('btn-welcome-troubleshoot');
+    if (btnWelcomeTroubleshoot) {
+      btnWelcomeTroubleshoot.addEventListener('click', () => {
+        openTroubleshootMode();
+      });
+    }
+
+    const btnWelcomePsuCalc = document.getElementById('btn-welcome-psucalc');
+    if (btnWelcomePsuCalc) {
+      btnWelcomePsuCalc.addEventListener('click', () => {
+        openPsuCalcMode();
+      });
+    }
 
     document.getElementById('btn-welcome-exam').addEventListener('click', () => {
       document.getElementById('difficulty-modal').classList.remove('active');
@@ -2458,7 +2498,7 @@
         openExamStartModal();
         return;
       }
-      levelCards.forEach((c) => c.classList.toggle('selected', c.dataset.level === state.levelId));
+      syncWelcomeLevelUI();
       document.getElementById('difficulty-modal').classList.add('active');
     });
 
@@ -2687,6 +2727,7 @@
       if (global.localStorage.getItem(COLORBLIND_STORAGE_KEY) === '1') setColorblindMode(true);
     } catch (_) { /* noop */ }
     initEvents();
+    syncWelcomeLevelUI();
     renderResumeBanner();
     renderAll();
   });
