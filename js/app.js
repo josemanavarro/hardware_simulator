@@ -32,7 +32,7 @@
    */
   const state = {
     mode: 'learn',        // 'learn' | 'exam' | 'explore' | 'troubleshoot' | 'psucalc'
-    equipmentId: 'pc',    // 'pc' (PC Sobremesa ATX) | 'server' (Servidor Rack 2U)
+    equipmentId: 'pc',    // 'pc' (PC Sobremesa ATX) | 'server' (Servidor Rack 2U) | 'phone' (Smartphone Moderno)
     levelId: 'smr',       // 'fpb' | 'smr' | 'asir' (clave de PCSim.LEVELS)
     currentPhaseIndex: 0, // Índice activo en getActivePhases()
     maxReachedPhaseIndex: 0, // Bloquea saltos hacia adelante en Modo Examen
@@ -54,6 +54,7 @@
     fpanelState: null,            // Estado activo del modal zoom F_PANEL (SMR/ASIR)
     uefi: null,                   // Estado interactivo de la Fase 8 (creado por PCSim.UEFI)
     os: null,                     // Estado interactivo de la Fase 9 (creado por PCSim.OSInstaller)
+    calibration: null,            // Estado interactivo de la Fase 8 Smartphone (PCSim.PhoneCalibration)
     explore: null,                // Estado interactivo del Modo EXPLORAR (PCSim.Explore)
     troubleshoot: null,           // Estado interactivo del Modo AVERÍAS (PCSim.Troubleshoot)
     psucalc: null,                // Estado interactivo del Modo CALC. PSU/SAI (PCSim.PsuCalc)
@@ -156,7 +157,8 @@
         mistakes: state.mistakes,
         hintsUsed: state.hintsUsed,
         uefi: state.uefi,
-        os: state.os
+        os: state.os,
+        calibration: state.calibration
       };
       global.localStorage.setItem(LEARN_STORAGE_KEY, JSON.stringify(payload));
     } catch (_) {
@@ -223,6 +225,10 @@
     state.startTime = Date.now();
     state.uefi = Object.assign(PCSim.UEFI.createInitialState(state.levelId, null, state.equipmentId), saved.uefi || {});
     state.os = Object.assign(PCSim.OSInstaller.createInitialState(state.levelId, null, state.equipmentId), saved.os || {});
+    if (PCSim.PhoneCalibration) {
+      state.calibration = Object.assign(PCSim.PhoneCalibration.createInitialState(), saved.calibration || {});
+      state.calibration.runningId = null;
+    }
     if (state.os.installing) state.os.installing = false;
     state.selectedPartId = null;
     state.inspectedPartId = null;
@@ -314,7 +320,7 @@
     return phase.steps.every((s) => state.completedSteps.has(s.id));
   }
 
-  /** Calcula la vista de escenario correspondiente a la fase activa (PC Fase 7 y Servidor Fase 5 alternan vistas). */
+  /** Calcula la vista de escenario correspondiente a la fase activa (PC Fase 7, Servidor Fase 5 y Smartphone con subView). */
   function computeActiveView() {
     const phase = getCurrentPhase();
     if (phase.id === 'external') {
@@ -322,6 +328,15 @@
     }
     if (phase.id === 'srv_cpd') {
       return state.completedSteps.has('srv_top_cover') ? 'server_io' : 'server_chassis';
+    }
+    if (state.equipmentId === 'phone') {
+      for (const s of phase.steps) {
+        if (!state.completedSteps.has(s.id)) {
+          return s.subView || phase.view;
+        }
+      }
+      const last = phase.steps[phase.steps.length - 1];
+      return (last && last.subView) || phase.view;
     }
     return phase.view;
   }
@@ -446,7 +461,14 @@
     const eqLbl = document.getElementById('current-equipment-label');
     if (eqLbl) eqLbl.textContent = `${eq.icon} ${eq.shortName}`;
     const barTitle = document.getElementById('top-bar-title');
-    if (barTitle) barTitle.textContent = state.equipmentId === 'server' ? 'Simulador Servidor Rack 2U' : 'Simulador de Montaje PC';
+    if (barTitle) {
+      barTitle.textContent = state.equipmentId === 'phone'
+        ? 'Simulador Smartphone Moderno'
+        : state.equipmentId === 'server'
+        ? 'Simulador Servidor Rack 2U'
+        : 'Simulador de Montaje PC';
+    }
+    const isPhone = state.equipmentId === 'phone';
 
     const shell = document.getElementById('app-shell');
     shell.classList.toggle('exam-mode', isExam);
@@ -475,19 +497,29 @@
     }
 
     const guideBtn = document.getElementById('btn-connectors-guide');
-    if (guideBtn) guideBtn.classList.toggle('hidden', !isLearn);
+    if (guideBtn) {
+      guideBtn.classList.toggle('hidden', !isLearn);
+      guideBtn.textContent = isPhone ? '🔌 FPC y Puntas' : '⚡ Conectores y voltajes';
+      guideBtn.title = isPhone
+        ? 'Ver guía de puntas de precisión (P2, Y000, 3IP, #000) y conectores FPC'
+        : 'Ver guía completa de conectores, voltajes y señales de información';
+    }
     const benchBtn = document.getElementById('btn-benchmarks');
-    if (benchBtn) benchBtn.classList.toggle('hidden', !isLearn);
+    if (benchBtn) benchBtn.classList.toggle('hidden', !isLearn || isPhone);
     const studyBtn = document.getElementById('btn-study-hub');
-    if (studyBtn) studyBtn.classList.toggle('hidden', !isLearn);
+    if (studyBtn) studyBtn.classList.toggle('hidden', !isLearn || isPhone);
     const compatBtn = document.getElementById('btn-compat-challenge');
-    if (compatBtn) compatBtn.classList.toggle('hidden', isExam || isTroubleshoot || isPsuCalc);
+    if (compatBtn) compatBtn.classList.toggle('hidden', isExam || isTroubleshoot || isPsuCalc || isPhone);
     const airflowBtn = document.getElementById('btn-airflow');
     if (airflowBtn) {
-      const showAirBtn = isLearn && (state.currentView === 'case_interior' || state.currentView === 'server_chassis');
+      const showAirBtn = isLearn && (state.currentView === 'case_interior' || state.currentView === 'server_chassis' || state.currentView === 'phone_open');
       airflowBtn.classList.toggle('hidden', !showAirBtn);
       airflowBtn.classList.toggle('active', !!state.showAirflow);
       airflowBtn.setAttribute('aria-pressed', String(!!state.showAirflow));
+      airflowBtn.textContent = isPhone ? '🌡 Mapa térmico' : '🌬 Flujo aire';
+      airflowBtn.title = isPhone
+        ? 'Mostrar u ocultar el mapa térmico de la cámara de vapor de cobre'
+        : 'Mostrar u ocultar animación de flujo de aire frío/caliente en la torre';
     }
     // En Modo Examen el botón Pista SÍ está disponible (registrando penalización en el criterio correspondiente)
     const hintBtn = document.getElementById('btn-hint');
@@ -515,6 +547,8 @@
       ? 'CASOS DE AVERÍAS EN TALLER'
       : isPsuCalc
       ? 'PERFILES RÁPIDOS DE EQUIPOS'
+      : isPhone
+      ? 'BANDEJA MAGNÉTICA ESD'
       : 'ALFOMBRILLA ANTIESTÁTICA';
   }
 
@@ -524,9 +558,39 @@
     container.innerHTML = '';
 
     if (state.mode === 'explore') {
+      const curFilter = (state.explore && state.explore.platformFilter) || 'all';
+      const filterBar = document.createElement('div');
+      filterBar.className = 'explore-platform-filter';
+      const pcCnt = PCSim.Explore.getFilteredItems('pc').length;
+      const srvCnt = PCSim.Explore.getFilteredItems('server').length;
+      const phCnt = PCSim.Explore.getFilteredItems('phone').length;
+      [
+        { id: 'all', lbl: `Todas (${PCSim.Explore.ITEMS.length})` },
+        { id: 'pc', lbl: `🖥️ PC (${pcCnt})` },
+        { id: 'server', lbl: `🗄️ 2U (${srvCnt})` },
+        { id: 'phone', lbl: `📱 Móvil (${phCnt})` }
+      ].forEach((f) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `exp-plat-btn${curFilter === f.id ? ' active' : ''}`;
+        b.textContent = f.lbl;
+        b.addEventListener('click', () => {
+          state.explore.platformFilter = f.id;
+          const visible = PCSim.Explore.getFilteredItems(f.id);
+          if (visible.length && !visible.some((x) => x.id === state.explore.selectedItemId)) {
+            selectExploreItem(visible[0].id);
+          } else {
+            PCSim.Audio.rotate();
+            renderAll();
+          }
+        });
+        filterBar.appendChild(b);
+      });
+      container.appendChild(filterBar);
+
       const list = document.createElement('div');
       list.className = 'explore-sidebar-list';
-      PCSim.Explore.ITEMS.forEach((item) => {
+      PCSim.Explore.getFilteredItems(curFilter).forEach((item) => {
         const isActive = state.explore.selectedItemId === item.id;
         const isVisited = state.explore.visitedIds.has(item.id);
         const btn = document.createElement('button');
@@ -696,7 +760,8 @@
     tray.innerHTML = '';
 
     if (state.mode === 'explore') {
-      PCSim.Explore.ITEMS.forEach((item) => {
+      const curFilter = (state.explore && state.explore.platformFilter) || 'all';
+      PCSim.Explore.getFilteredItems(curFilter).forEach((item) => {
         const selected = state.explore.selectedItemId === item.id;
         const visited = state.explore.visitedIds.has(item.id);
         const card = document.createElement('div');
@@ -849,6 +914,14 @@
             renderAll();
           }
         });
+      } else if (step.calibrationStep && unlocked) {
+        card.draggable = false;
+        card.style.cursor = 'pointer';
+        card.addEventListener('click', () => {
+          state.currentView = 'calibration_suite';
+          PCSim.Audio.rotate();
+          renderAll();
+        });
       } else if (unlocked) {
         card.addEventListener('click', () => selectPart(step.id));
         card.addEventListener('dragstart', (e) => {
@@ -957,8 +1030,38 @@
     if (state.selectedPartId) {
       const step = phase.steps.find((s) => s.id === state.selectedPartId);
       if (step) {
-        hintEl.textContent = `Seleccionado: ${step.label} — Haz clic en su destino`;
-        matText.textContent = `Pieza activa: ${step.label} (o arrastra directamente al escenario)`;
+        if (step.directAction) {
+          hintEl.textContent = `Pulsa directamente el botón «⏻ Apagar» en la parte inferior de la pantalla`;
+          matText.textContent = `Acción directa sobre la pantalla del Smartphone Moderno`;
+        } else if (step.dragPhoneToHeat) {
+          hintEl.textContent = `Arrastra o haz clic para mover el teléfono a la Cama Caliente 80 °C (derecha)`;
+          matText.textContent = `Coloca el teléfono en la Cama Caliente 80 °C para ablandar el adhesivo`;
+        } else if (step.actionType === 'extract') {
+          hintEl.textContent = `Arrastra «${step.extractLabel || step.shortLabel}» hacia la Bandeja ESD de la derecha`;
+          matText.textContent = `Desmontaje: mueve la pieza desde el chasis hasta la Bandeja ESD lateral`;
+        } else {
+          hintEl.textContent = `Seleccionado: ${step.label} — Haz clic en su destino`;
+          matText.textContent = `Pieza activa: ${step.label} (o arrastra directamente al escenario)`;
+        }
+        return;
+      }
+    }
+
+    if (state.equipmentId === 'phone') {
+      const nextUnlock = phase.steps.find((s) => !state.completedSteps.has(s.id) && isStepUnlocked(s));
+      if (nextUnlock && nextUnlock.directAction) {
+        hintEl.textContent = `Fase ${phase.number}/${totalPhases} · Pulsa el botón «⏻ Apagar» en la parte inferior de la pantalla`;
+        matText.textContent = `Paso inicial ESD: apaga el teléfono directamente desde su pantalla`;
+        return;
+      }
+      if (nextUnlock && nextUnlock.dragPhoneToHeat) {
+        hintEl.textContent = `Fase ${phase.number}/${totalPhases} · Arrastra el teléfono a la Cama Caliente 80 °C (derecha)`;
+        matText.textContent = `Puedes arrastrar el teléfono directamente desde el centro hacia la Cama Caliente`;
+        return;
+      }
+      if (nextUnlock && nextUnlock.actionType === 'extract') {
+        hintEl.textContent = `Fase ${phase.number}/${totalPhases} · Mueve «${nextUnlock.extractLabel || nextUnlock.shortLabel}» a la Bandeja ESD (derecha)`;
+        matText.textContent = `Desmontaje directo: agarra la pieza en el chasis y suéltala en la Bandeja ESD`;
         return;
       }
     }
@@ -1010,7 +1113,7 @@
   function renderLearnPartCard() {
     const card = document.getElementById('learn-part-card');
     if (!card) return;
-    if (state.mode !== 'learn' || state.currentView === 'uefi_setup' || state.currentView === 'os_install' || !state.inspectedPartId) {
+    if (state.mode !== 'learn' || state.currentView === 'uefi_setup' || state.currentView === 'os_install' || state.currentView === 'calibration_suite' || !state.inspectedPartId) {
       card.classList.add('hidden');
       return;
     }
@@ -1027,6 +1130,8 @@
 
     const elecBox = document.getElementById('lpc-electrical');
     const connSpec = PCSim.CableConnectors && PCSim.CableConnectors.get(step.id);
+    const phoneFpc = step.connectorId && PCSim.PHONE_CONNECTORS && PCSim.PHONE_CONNECTORS.get(step.connectorId);
+    const guideBtnLpc = document.getElementById('btn-lpc-open-guide');
     if (elecBox && connSpec && connSpec.electrical) {
       const elec = connSpec.electrical;
       const roleEl = document.getElementById('lpc-elec-role');
@@ -1035,6 +1140,16 @@
       document.getElementById('lpc-elec-pins').textContent = elec.pins;
       document.getElementById('lpc-elec-voltages').innerHTML = renderVoltageChipsHtml(elec);
       document.getElementById('lpc-elec-data').textContent = elec.dataSignals;
+      if (guideBtnLpc) guideBtnLpc.textContent = '⚡ Ver tabla de todos los conectores y voltajes';
+      elecBox.classList.remove('hidden');
+    } else if (elecBox && phoneFpc) {
+      const roleEl = document.getElementById('lpc-elec-role');
+      roleEl.className = 'elec-role-badge role-mixed';
+      roleEl.textContent = `🔌 ${phoneFpc.role}`;
+      document.getElementById('lpc-elec-pins').textContent = `${phoneFpc.pins * 2} contactos FPC`;
+      document.getElementById('lpc-elec-voltages').innerHTML = `<span class="volt-chip v-5">${phoneFpc.voltage}</span>`;
+      document.getElementById('lpc-elec-data').textContent = phoneFpc.keyFeature;
+      if (guideBtnLpc) guideBtnLpc.textContent = '🔌 Ver guía de puntas y conectores FPC';
       elecBox.classList.remove('hidden');
     } else if (elecBox) {
       elecBox.classList.add('hidden');
@@ -1059,6 +1174,29 @@
    * Abre la guía completa de conectores, voltajes y señales de información (solo Modo Aprender).
    */
   function openConnectorsGuideModal(initialFilter = 'all') {
+    const titleEl = document.getElementById('cguide-title');
+    const railsBox = document.querySelector('#connectors-guide-modal .cguide-rails-box');
+    const toolbar = document.querySelector('#connectors-guide-modal .cguide-toolbar');
+    const grid = document.getElementById('cguide-grid');
+    const phoneBody = document.getElementById('cguide-phone-body');
+
+    if (state.equipmentId === 'phone' && PCSim.PHONE_CONNECTORS && phoneBody) {
+      if (titleEl) titleEl.textContent = 'Guía de Puntas de Precisión y Conectores FPC (Smartphone Moderno)';
+      if (railsBox) railsBox.classList.add('hidden');
+      if (toolbar) toolbar.classList.add('hidden');
+      if (grid) grid.classList.add('hidden');
+      phoneBody.innerHTML = PCSim.PHONE_CONNECTORS.renderGuideHtml();
+      phoneBody.classList.remove('hidden');
+      document.getElementById('connectors-guide-modal').classList.add('active');
+      return;
+    }
+
+    if (titleEl) titleEl.textContent = 'Guía de Conectores, Voltajes e Información';
+    if (railsBox) railsBox.classList.remove('hidden');
+    if (toolbar) toolbar.classList.remove('hidden');
+    if (grid) grid.classList.remove('hidden');
+    if (phoneBody) { phoneBody.classList.add('hidden'); phoneBody.innerHTML = ''; }
+
     if (!PCSim.CableConnectors) return;
 
     // 1. Renderizar resumen de raíles ATX
@@ -1245,14 +1383,32 @@
       }
     }
 
+    // 5b. Reglas de seguridad específicas del Smartphone Moderno (orden ESD batería y sello IP68)
+    if (step.safetyRequires && step.safetyRequires.some((reqId) => !state.completedSteps.has(reqId))) {
+      if (level.strictBatterySafety) {
+        recordMistake(step.safetyError || 'Protocolo ESD obligatorio: desconecta primero la batería y reconéctala siempre en último lugar.', step.id);
+        return;
+      } else {
+        showToast('info', 'Consejo ESD: en un taller real desconecta primero la batería y reconéctala siempre al final.', 4200);
+      }
+    }
+    if (step.sealRequires && step.sealRequires.some((reqId) => !state.completedSteps.has(reqId))) {
+      if (level.strictAdhesiveSeal) {
+        recordMistake(step.sealError || 'Coloca primero el nuevo marco adhesivo IP68 antes de acoplar y cerrar la pantalla.', step.id);
+        return;
+      } else {
+        showToast('info', 'Consejo IP68: sustituye siempre la junta perimetral adhesiva antes de cerrar la pantalla.', 4200);
+      }
+    }
+
     // 6. Caso especial Fase 6: Modal zoom F_PANEL en SMR y ASIR
     if (step.fpanelStep && level.fpanelMode !== 'block') {
       openFPanelModal(step);
       return;
     }
 
-    // 7. Paso intermedio de cables: vista cara a cara del conector y cabezal orientable
-    if (PCSim.CableConnectors && PCSim.CableConnectors.has(step.id)) {
+    // 7. Paso intermedio de cables (PC ATX o conectores FPC de Smartphone)
+    if ((PCSim.CableConnectors && PCSim.CableConnectors.has(step.id)) || (step.connectorId && PCSim.PHONE_CONNECTORS && PCSim.PHONE_CONNECTORS.get(step.connectorId))) {
       openCableAlignModal(step, info);
       return;
     }
@@ -1343,7 +1499,8 @@
    * del cable (`PCSim.CableConnectors`) para que el alumno lo oriente antes de encajarlo.
    */
   function openCableAlignModal(step, extra) {
-    const spec = PCSim.CableConnectors && PCSim.CableConnectors.get(step.id);
+    const spec = (PCSim.CableConnectors && PCSim.CableConnectors.get(step.id))
+      || (step.connectorId && PCSim.PHONE_CONNECTORS && PCSim.PHONE_CONNECTORS.get(step.connectorId));
     if (!spec) {
       completeStep(step, extra);
       return;
@@ -1384,6 +1541,17 @@
           <div class="cae-right">
             <div class="cae-line"><strong>Tensión / Potencia:</strong> ${elec.voltageNote}</div>
             <div class="cae-line"><strong>Información / Señales:</strong> ${elec.dataSignals}</div>
+          </div>
+        `;
+        elecBar.classList.remove('hidden');
+      } else if (elecBar && spec.voltage) {
+        elecBar.innerHTML = `
+          <div class="cae-left">
+            <span class="elec-role-badge role-mixed">🔌 ${spec.role || 'Conector FPC'}</span>
+            <div class="elec-volt-list"><span class="volt-chip v-5">${spec.voltage}</span></div>
+          </div>
+          <div class="cae-right">
+            <div class="cae-line"><strong>Bus móvil FPC:</strong> Alinea el triángulo ▲ PIN 1 antes de presionar suavemente en plano.</div>
           </div>
         `;
         elecBar.classList.remove('hidden');
@@ -1507,10 +1675,15 @@
     clearTimeout(state.justInstalledTimer);
     state.justInstalledTimer = setTimeout(() => {
       state.justInstalledStepId = null;
-    }, 1750);
+      if (state.equipmentId === 'phone' && state.mode === 'learn') {
+        renderAll();
+      }
+    }, 1650);
 
     if (step.sound === 'screw') {
       PCSim.Audio.screw();
+    } else if (step.sound === 'heat' && PCSim.Audio.heat) {
+      PCSim.Audio.heat();
     } else if (step.id === 'cpu_chip') {
       PCSim.Audio.snap();
       setTimeout(() => PCSim.Audio.snap(), 1100); // Clic adicional al cerrar la palanca del socket
@@ -1530,8 +1703,21 @@
 
     showToast('success', msg, 4200);
 
-    // Actualizar vista (por ejemplo, al poner tornillos del panel lateral cambia a vista trasera)
-    state.currentView = computeActiveView();
+    // Actualizar vista (en Smartphone, dar margen para ver la animación de ventosa 3D, cierre P2 o sellado trasero)
+    const nextView = computeActiveView();
+    if (state.equipmentId === 'phone' && nextView !== state.currentView && (step.id === 'open_suction' || step.id === 'mnt_close_pentalobe' || step.id === 'mnt_rear_qi2_seal')) {
+      const animDelay = step.id === 'open_suction' ? 1450 : 1000;
+      renderAll();
+      setTimeout(() => {
+        if (state.equipmentId === 'phone') {
+          state.currentView = computeActiveView();
+          renderAll();
+        }
+      }, animDelay);
+      return;
+    }
+
+    state.currentView = nextView;
     renderAll();
 
     // Si la fase actual (1..6) se ha completado, avanzar automáticamente tras una pausa breve
@@ -1893,6 +2079,14 @@
     showPostSummaryModal();
   }
 
+  /** Completa la Fase 8 del Smartphone tras superar los 5 tests de calibración y abre el resumen de taller. */
+  function handleCalibrationComplete() {
+    state.completedSteps.add('post_calibration_run');
+    if (state.mode === 'learn') clearLearnSession();
+    renderAll();
+    showPostSummaryModal();
+  }
+
   function computeExamGrade(score) {
     if (score >= 9.0) return 'Sobresaliente';
     if (score >= 7.0) return 'Notable';
@@ -1985,6 +2179,7 @@
     const durationText = formatDuration(elapsedSec);
 
     const isServer = state.equipmentId === 'server';
+    const isPhone = state.equipmentId === 'phone';
     const isDual = isServer
       ? (state.installedRamSlots.includes('A1') && state.installedRamSlots.includes('C1'))
       : (state.installedRamSlots.includes('A2') && state.installedRamSlots.includes('B2'));
@@ -1995,8 +2190,21 @@
     const secSummary = state.uefi.adminPassSet ? 'Secure Boot + Clave Admin' : 'Secure Boot ON';
     const osSummaryTxt = PCSim.OSInstaller ? PCSim.OSInstaller.buildSummaryText(state.os, state.levelId) : 'SO-Linux 24.04 LTS';
 
+    const hwHeading = document.getElementById('bios-hw-heading');
+    if (hwHeading) {
+      hwHeading.textContent = isPhone ? 'Hardware y calibración verificados' : 'Hardware y UEFI detectados';
+    }
     if (hwList) {
-      if (isServer) {
+      if (isPhone) {
+        hwList.innerHTML = `
+          <li><strong>Pantalla OLED LTPO 6,3":</strong> Táctil 120 Hz, color ambiental y brillo automático — OK</li>
+          <li><strong>Batería en Bandeja 14× 3IP:</strong> Salud 100 % · 0 ciclos · Carga USB-PD y Qi2 — OK</li>
+          <li><strong>Cámara de Vapor de Cobre:</strong> Temperatura en reposo 29,4 °C — Disipación óptima</li>
+          <li><strong>Placa Lógica + Biometría 3D:</strong> SoC 3 nm · Escáner IR y proyector de puntos — Calibrado</li>
+          <li><strong>Triple Cámara 48 MP + LiDAR:</strong> Estabilización Sensor-Shift OIS y enfoque — Verificado</li>
+          <li><strong>Estanqueidad IP68 y Cierre P2:</strong> Marco adhesivo nuevo y 2× Pentalobe P2 fijados</li>
+        `;
+      } else if (isServer) {
         const raidTxt = (state.uefi.raidLevel || 'raid10').toUpperCase();
         hwList.innerHTML = `
           <li><strong>CPU Dual-Socket:</strong> 2× Xeon/EPYC 24-Core (48C/96T) — Túnel 2U: 38 °C</li>
@@ -2095,11 +2303,17 @@
       tryExamBtn.classList.add('hidden');
     } else {
       state.exam.lastReport = null;
-      topbarTitle.textContent = 'Hardware Simulator UEFI BIOS — POST OK ✓';
-      postTitle.textContent = '¡Arranque correcto! Equipo montado y verificado';
+      topbarTitle.textContent = isPhone
+        ? 'Hardware Simulator · Smartphone Moderno — CALIBRACIÓN OK ✓'
+        : 'Hardware Simulator UEFI BIOS — POST OK ✓';
+      postTitle.textContent = isPhone
+        ? '¡Práctica completada! Smartphone Moderno montado y calibrado'
+        : '¡Arranque correcto! Equipo montado y verificado';
 
       if (state.mistakes === 0 && state.hintsUsed === 0) {
-        gradeEl.textContent = 'Sobresaliente (Montaje, UEFI y SO-Linux impecables)';
+        gradeEl.textContent = isPhone
+          ? 'Sobresaliente (Protocolo ESD, montaje y calibración impecables)'
+          : 'Sobresaliente (Montaje, UEFI y SO-Linux impecables)';
       } else if (state.mistakes <= 3) {
         gradeEl.textContent = 'Notable (Buen dominio técnico)';
       } else {
@@ -2110,7 +2324,8 @@
       pdfBtn.classList.add('hidden');
       if (csvBtn) csvBtn.classList.add('hidden');
       if (copyBtn) copyBtn.classList.add('hidden');
-      tryExamBtn.classList.remove('hidden');
+      // El equipo Smartphone Moderno es solo práctica y exploración (no entra en el examen)
+      tryExamBtn.classList.toggle('hidden', isPhone);
     }
 
     document.getElementById('post-modal').classList.add('active');
@@ -2151,7 +2366,10 @@
 
   function openExamStartModal() {
     state.exam.modalLevel = state.levelId;
-    state.exam.modalEquipment = state.equipmentId;
+    const comingFromPhone = state.equipmentId === 'phone';
+    state.exam.modalEquipment = comingFromPhone ? 'pc' : state.equipmentId;
+    const phoneNotice = document.getElementById('exam-phone-notice');
+    if (phoneNotice) phoneNotice.classList.toggle('hidden', !comingFromPhone);
     document.querySelectorAll('#exam-level-pills .exam-lvl-btn').forEach((b) => {
       b.classList.toggle('selected', b.dataset.examLevel === state.exam.modalLevel);
     });
@@ -2166,8 +2384,11 @@
   function startExamSession(studentName, studentGroup, levelId, equipmentId) {
     state.mode = 'exam';
     state.levelId = levelId;
-    if (equipmentId && PCSim.EQUIPMENTS[equipmentId]) {
+    // El equipo Smartphone Moderno nunca entra en examen: limitar a PC ATX o Servidor Rack 2U
+    if (equipmentId && PCSim.EQUIPMENTS[equipmentId] && PCSim.EQUIPMENTS[equipmentId].allowExam !== false) {
       state.equipmentId = equipmentId;
+    } else if (state.equipmentId === 'phone') {
+      state.equipmentId = 'pc';
     }
     state.exam.studentName = studentName.trim();
     state.exam.studentGroup = studentGroup.trim();
@@ -2208,6 +2429,23 @@
       PCSim.OSInstaller.applyAutoComplete(state.os, state.levelId);
       phase.steps.forEach((s) => state.completedSteps.add(s.id));
       PCSim.Audio.phaseComplete();
+      renderAll();
+      showPostSummaryModal();
+      return;
+    }
+
+    if (phase.id === 'phone_seal_calibration') {
+      if (PCSim.PhoneCalibration && state.calibration) {
+        PCSim.PhoneCalibration.applyAutoComplete(state.calibration);
+      }
+      phase.steps.forEach((s) => state.completedSteps.add(s.id));
+      state.selectedPartId = null;
+      state.hintStepId = null;
+      closeAlignWidget();
+      closeCableAlignModal();
+      if (PCSim.Audio && PCSim.Audio.calibrationOk) PCSim.Audio.calibrationOk();
+      else PCSim.Audio.phaseComplete();
+      state.currentView = computeActiveView();
       renderAll();
       showPostSummaryModal();
       return;
@@ -2333,6 +2571,13 @@
       return;
     }
 
+    if (state.currentView === 'calibration_suite') {
+      state.hintsUsed += 1;
+      renderAll();
+      showToast('info', '💡 Pista (Calibración): ejecuta los 5 tests del Asistente de Calibración Post-Reparación y pulsa Finalizar.', 5000);
+      return;
+    }
+
     if (!nextStep) {
       if (phase.id === 'external' && isPhaseComplete(phase)) {
         state.hintsUsed += 1;
@@ -2384,6 +2629,7 @@
     const examOv = state.mode === 'exam' ? state.exam.overrides : null;
     state.uefi = PCSim.UEFI.createInitialState(state.levelId, examOv, state.equipmentId);
     state.os = PCSim.OSInstaller.createInitialState(state.levelId, examOv, state.equipmentId);
+    if (PCSim.PhoneCalibration) state.calibration = PCSim.PhoneCalibration.createInitialState();
     state.exam.mistakesLog = [];
     state.exam.hintsLog = [];
     state.exam.phaseMistakes = {};
@@ -2413,6 +2659,15 @@
     stopExamTimer();
     state.mode = 'explore';
     if (!state.explore) state.explore = PCSim.Explore.createInitialState();
+    if (state.equipmentId === 'phone') {
+      state.explore.platformFilter = 'phone';
+      const phoneItems = PCSim.Explore.getFilteredItems('phone');
+      if (phoneItems.length && !phoneItems.some((x) => x.id === state.explore.selectedItemId)) {
+        state.explore.selectedItemId = phoneItems[0].id;
+        state.explore.selectedHotspotNum = phoneItems[0].hotspots[0] ? phoneItems[0].hotspots[0].num : 1;
+        state.explore.visitedIds.add(phoneItems[0].id);
+      }
+    }
     ['difficulty-modal', 'exam-start-modal', 'post-modal', 'connectors-guide-modal', 'compat-modal', 'bench-modal', 'study-modal'].forEach((id) => {
       const m = document.getElementById(id);
       if (m) m.classList.remove('active');
@@ -2472,6 +2727,20 @@
     renderLearnPartCard();
     PCSim.Stage.render(state, {
       onTargetInteract: handleTargetInteract,
+      onSelectPhoneDirect: (stepId, isDrag) => {
+        if (isDrag) {
+          // Durante dragstart sobre el escenario, NO destruir hotspotLayer para no cancelar el drag HTML5
+          state.selectedPartId = stepId;
+          if (state.mode === 'learn') {
+            state.inspectedPartId = stepId;
+            renderLearnPartCard();
+          }
+          const tgt = document.querySelector(`#hotspot-layer [data-step-target="${stepId}"]`);
+          if (tgt) tgt.classList.add('guide-full', 'hint-flash');
+          return;
+        }
+        selectPart(stepId, false);
+      },
       onTogglePsuSwitch: handleTogglePsuSwitch,
       onPowerOnPc: handlePowerOnPc,
       onUefiChanged: () => renderAll(),
@@ -2482,6 +2751,8 @@
       onOsStepSync: (msg) => syncOsSteps(msg),
       onOsError: (msg, stepId) => recordMistake(msg, stepId),
       onOsComplete: () => handleOsComplete(),
+      onCalibrationProgress: () => saveLearnSession(),
+      onCalibrationComplete: () => handleCalibrationComplete(),
       onExploreChanged: () => renderAll(),
       onTroubleshootChanged: () => renderAll(),
       onPsuCalcChanged: () => renderAll()
@@ -2515,16 +2786,35 @@
     });
 
     const learnTitle = document.getElementById('welcome-learn-title');
-    if (learnTitle) learnTitle.textContent = state.equipmentId === 'server' ? 'Montar Servidor 2U' : 'Montar y Aprender';
+    if (learnTitle) {
+      learnTitle.textContent = state.equipmentId === 'phone'
+        ? 'Montar Smartphone Moderno'
+        : state.equipmentId === 'server'
+        ? 'Montar Servidor 2U'
+        : 'Montar y Aprender';
+    }
     const learnSub = document.getElementById('welcome-learn-sub');
     if (learnSub) learnSub.textContent = eq.learnSub;
     const examSub = document.getElementById('welcome-exam-sub');
     if (examSub) examSub.textContent = eq.examSub;
 
+    const examAllowed = eq.allowExam !== false;
+    const examTile = document.getElementById('btn-welcome-exam');
+    if (examTile) {
+      examTile.classList.toggle('exam-disabled', !examAllowed);
+      examTile.setAttribute('aria-disabled', String(!examAllowed));
+      const cta = examTile.querySelector('.tile-cta');
+      if (cta) cta.textContent = examAllowed ? 'Iniciar examen →' : 'Solo PC ATX y Servidor 2U';
+    }
+
     ['welcome-learn-level-chip', 'welcome-exam-level-chip'].forEach((chipId) => {
       const chip = document.getElementById(chipId);
       if (!chip) return;
-      chip.textContent = `${eq.shortName} · ${lvl.shortName || lvl.name}`;
+      if (chipId === 'welcome-exam-level-chip' && !examAllowed) {
+        chip.textContent = 'No evaluable en examen';
+      } else {
+        chip.textContent = `${eq.shortName} · ${lvl.shortName || lvl.name}`;
+      }
       chip.classList.remove('fpb', 'smr', 'asir');
       chip.classList.add(state.levelId);
     });
@@ -2591,6 +2881,10 @@
     }
 
     document.getElementById('btn-welcome-exam').addEventListener('click', () => {
+      if (getEquipment().allowExam === false) {
+        showToast('info', 'El Smartphone Moderno es solo de práctica y exploración. Selecciona PC Sobremesa ATX o Servidor Rack 2U para hacer el examen.', 5200);
+        return;
+      }
       document.getElementById('difficulty-modal').classList.remove('active');
       openExamStartModal();
     });
@@ -2681,7 +2975,10 @@
       PCSim.Audio.rotate();
       renderAll();
       if (state.showAirflow) {
-        showToast('info', 'Flujo térmico activo: aire frío entra por el frontal/PSU (azul) y sale caliente por atrás/arriba (rojo).', 4200);
+        const msg = state.equipmentId === 'phone'
+          ? 'Mapa térmico activo: el SoC de 3 nm (74 °C) evapora fluido en la cámara de vapor de cobre hacia el chasis de aluminio (38 °C).'
+          : 'Flujo térmico activo: aire frío entra por el frontal/PSU (azul) y sale caliente por atrás/arriba (rojo).';
+        showToast('info', msg, 4400);
       }
     });
     document.getElementById('btn-connectors-guide').addEventListener('click', () => openConnectorsGuideModal('all'));
@@ -2869,6 +3166,7 @@
     if (PCSim.SCORM) PCSim.SCORM.init();
     state.uefi = PCSim.UEFI.createInitialState(state.levelId, null, state.equipmentId);
     state.os = PCSim.OSInstaller.createInitialState(state.levelId, null, state.equipmentId);
+    if (PCSim.PhoneCalibration) state.calibration = PCSim.PhoneCalibration.createInitialState();
     state.explore = PCSim.Explore.createInitialState();
     if (PCSim.Troubleshoot) state.troubleshoot = PCSim.Troubleshoot.createInitialState();
     if (PCSim.PsuCalc) state.psucalc = PCSim.PsuCalc.createInitialState();

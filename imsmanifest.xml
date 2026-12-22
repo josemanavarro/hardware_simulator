@@ -23,6 +23,7 @@
       <file href="index.html" />
       <file href="verificador.html" />
       <file href="css/styles.css" />
+      <file href="css/phone.css" />
       <file href="js/scorm.js" />
       <file href="js/config.js" />
       <file href="js/curriculum-andalucia.js" />
@@ -30,9 +31,13 @@
       <file href="js/phases.js" />
       <file href="js/cable-connectors.js" />
       <file href="js/learn-details.js" />
+      <file href="js/phone-data.js" />
+      <file href="js/vendor/three.min.js" />
+      <file href="js/phone-viewer3d.js" />
       <file href="js/viewer3d.js" />
       <file href="js/uefi.js" />
       <file href="js/os-installer.js" />
+      <file href="js/phone-calibration.js" />
       <file href="js/compatibility.js" />
       <file href="js/explore.js" />
       <file href="js/troubleshoot.js" />
@@ -40,6 +45,7 @@
       <file href="js/benchmarks.js" />
       <file href="js/study-hub.js" />
       <file href="js/pdf-report.js" />
+      <file href="js/phone-stage.js" />
       <file href="js/stage.js" />
       <file href="js/app.js" />
       <file href="assets/logo-retro-pc.svg" />
@@ -49,6 +55,9 @@
       <file href="assets/stages/stage_server_chassis.jpg" />
       <file href="assets/stages/stage_server_io.jpg" />
       <file href="assets/stages/stage_server_mobo.jpg" />
+      <file href="assets/stages/stage_phone_closed.png" />
+      <file href="assets/stages/stage_phone_open.png" />
+      <file href="assets/stages/stage_phone_rear.png" />
       <file href="assets/parts/cable_atx24.png" />
       <file href="assets/parts/cable_dp.png" />
       <file href="assets/parts/cable_eps8.png" />
@@ -88,6 +97,20 @@
       <file href="assets/parts/ssd_sata.png" />
       <file href="assets/parts/thermal_paste.png" />
       <file href="assets/parts/ups_sai.png" />
+      <file href="assets/parts/phone/battery_tray.png" />
+      <file href="assets/parts/phone/biometric_front.png" />
+      <file href="assets/parts/phone/camera_triple.png" />
+      <file href="assets/parts/phone/display_oled.png" />
+      <file href="assets/parts/phone/haptic_motor.png" />
+      <file href="assets/parts/phone/logic_board.png" />
+      <file href="assets/parts/phone/lower_speaker.png" />
+      <file href="assets/parts/phone/oled_back.png" />
+      <file href="assets/parts/phone/rear_glass_qi2.png" />
+      <file href="assets/parts/phone/thermal_pad.png" />
+      <file href="assets/parts/phone/tools_kit.png" />
+      <file href="assets/parts/phone/usbc_port.png" />
+      <file href="assets/parts/phone/usbc_speaker.png" />
+      <file href="assets/parts/phone/vapor_chamber.png" />
     </resource>
   </resources>
 </manifest>

@@ -501,16 +501,34 @@
     }
   ];
 
+  // Etiquetar plataforma en fichas base (PC / Servidor) y anexar fichas del Smartphone Moderno
+  EXPLORE_ITEMS.forEach((it) => {
+    if (!it.equipment) {
+      it.equipment = it.id.startsWith('exp_server_') ? 'server' : 'pc';
+    }
+  });
+  if (Array.isArray(PCSim.PHONE_EXPLORE_ITEMS)) {
+    PCSim.PHONE_EXPLORE_ITEMS.forEach((it) => {
+      EXPLORE_ITEMS.push(it);
+    });
+  }
+
   /** API pública del Modo Explorar consumida por `js/app.js` y `js/stage.js`. */
   PCSim.Explore = {
     ITEMS: EXPLORE_ITEMS,
 
-    /** Inicializa el estado de navegación, visitados, transformación 2D y respuestas de quizzes. */
+    getFilteredItems(platformFilter) {
+      if (!platformFilter || platformFilter === 'all') return EXPLORE_ITEMS;
+      return EXPLORE_ITEMS.filter((it) => it.equipment === platformFilter);
+    },
+
+    /** Inicializa el estado de navegación, visitados, filtro de plataforma, transformación 2D y quizzes. */
     createInitialState() {
       return {
         selectedItemId: EXPLORE_ITEMS[0].id,
         selectedHotspotNum: 1,
         visitedIds: new Set([EXPLORE_ITEMS[0].id]),
+        platformFilter: 'all', // 'all' | 'pc' | 'server' | 'phone'
         rotationDeg: 0,
         zoomed: false,
         quizAnswers: {} // { [itemId]: chosenIdx }
@@ -663,7 +681,7 @@
             </div>
 
             <div class="exp-block exp-tips-block">
-              <h3>Consejos de taller (FPB / SMR / ASIR)</h3>
+              <h3>${item.equipment === 'phone' ? 'Consejos de taller (Smartphone Moderno)' : 'Consejos de taller (FPB / SMR / ASIR)'}</h3>
               <ul>${tipsHtml}</ul>
             </div>
 

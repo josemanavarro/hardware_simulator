@@ -1311,6 +1311,7 @@
   };
 
   PCSim.getPhases = function getPhases(equipmentId) {
+    if (equipmentId === 'phone' && PCSim.PHONE_PHASES) return PCSim.PHONE_PHASES;
     return (equipmentId === 'server') ? PCSim.SERVER_PHASES : PCSim.PHASES;
   };
 

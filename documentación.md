@@ -29,31 +29,37 @@ simulador-pc-moderno/
 ├── README.md                   # Guía funcional, despliegue (GitHub Pages / local / Moodle SCORM) y tabla de niveles
 ├── documentación.md            # Esta documentación técnica detallada para humanos y agentes
 ├── css/
-│   └── styles.css              # Todos los estilos (~7.120 líneas): tema Cisco, Pizarra, Daltonismo WCAG, 5 modos, Benchmarks, Estudio, UEFI, SO-Linux y 3D
-├── js/                         # 19 módulos IIFE (orden de carga ESTRICTO)
+│   ├── styles.css              # Estilos base (~7.120 líneas): tema Cisco, Pizarra, Daltonismo WCAG, 5 modos, Benchmarks, Estudio, UEFI, SO-Linux y 3D
+│   └── phone.css               # Estilos encapsulados del Smartphone Moderno (animaciones ESD/calor/ventosa/bisagra, mapa térmico, calibración, FPC, filtro Explorar y canvas WebGL)
+├── js/                         # 24 módulos (23 IIFE + vendor/three.min.js; orden de carga ESTRICTO)
 │   ├── scorm.js                # 1. Wrapper SCORM 1.2 (Moodle) y registro de tiempo de estudio por modo (PCSim.SCORM)
-│   ├── config.js               # 2. Niveles (fpb/smr/asir) y vistas (PCSim.LEVELS, PCSim.VIEWS)
-│   ├── curriculum-andalucia.js # 3. Normativa BOJA y motor de notas por CE (PCSim.Curriculum)
-│   ├── audio.js                # 4. Efectos sonoros Web Audio API + pitidos POST (PCSim.Audio)
-│   ├── phases.js               # 5. 9 fases, 43 pasos, iconos SVG y ranuras RAM (PCSim.PHASES, CABLE_ICONS, RAM_SLOTS)
+│   ├── config.js               # 2. Equipos (pc/server/phone), niveles (fpb/smr/asir) y vistas (PCSim.EQUIPMENTS, LEVELS, VIEWS)
+│   ├── curriculum-andalucia.js # 3. Normativa BOJA y motor de notas por CE (solo PC ATX y Servidor Rack 2U; Smartphone excluido)
+│   ├── audio.js                # 4. Efectos sonoros Web Audio API + pitidos POST + heat/calibrationOk (PCSim.Audio)
+│   ├── phases.js               # 5. Fases de PC ATX (9 fases · 43 pasos), Servidor Rack 2U (7 fases · 38 pasos) y router getPhases()
 │   ├── cable-connectors.js     # 6. Catálogo, renderizados SVG y ficha eléctrica/señal de 14 conectores + raíles ATX (PCSim.CableConnectors)
 │   ├── learn-details.js        # 7. Fichas ampliadas y ejemplos comerciales del Modo Aprender (PCSim.LEARN_DETAILS)
-│   ├── viewer3d.js             # 8. Motor 3D CSS 360° con 11 modelos multi-pieza (PCSim.Viewer3D)
-│   ├── uefi.js                 # 9. Simulador UEFI/BIOS de Fase 8 (PCSim.UEFI)
-│   ├── os-installer.js         # 10. Simulador de instalación SO-Linux 24.04 LTS + laboratorio terminal (PCSim.OSInstaller)
-│   ├── compatibility.js        # 11. Reto de Compatibilidad Hardware con 6 casos prácticos (PCSim.Compatibility)
-│   ├── explore.js              # 12. Modo Explorar con 14 fichas (PC + Servidor 2U), hotspots y mini-tests (PCSim.Explore)
-│   ├── troubleshoot.js         # 13. Modo Averías independiente con 7 casos, pitidos POST y LEDs EZ-Debug (PCSim.Troubleshoot)
-│   ├── psu-calc.js             # 14. Modo Calculadora PSU, raíles +12 V, 80 Plus y SAI/UPS (PCSim.PsuCalc)
-│   ├── benchmarks.js           # 15. Monitor de sensores, temperaturas y benchmarks solo en Modo Aprender (PCSim.Benchmarks)
-│   ├── study-hub.js            # 16. Glosario buscable (36 términos), 50 preguntas test y Progreso Global solo en Aprender (PCSim.StudyHub)
-│   ├── pdf-report.js           # 17. Generador binario PDF 1.4, CSV (con tiempo de estudio) y verificador HWSIM offline (PCSim.PdfReport)
-│   ├── stage.js                # 18. Motor de renderizado 16:9, capas de modos, flujo térmico y hotspots (PCSim.Stage)
-│   └── app.js                  # 19. Controlador principal, 5 modos, accesibilidad, eventos y ciclo de vida
+│   ├── phone-data.js           # 8. Datos integrales Smartphone Moderno: 8 fases/32 pasos, 4 puntas, 6 FPC, 32 fichas Aprender y 12 fichas Explorar
+│   ├── vendor/three.min.js     # 9. Three.js 100 % offline para las 11 maquetas PBR del Smartphone Moderno
+│   ├── phone-viewer3d.js       # 10. Motor WebGL PBR (11 maquetas `phone_*`) delegado desde PCSim.Viewer3D
+│   ├── viewer3d.js             # 11. Motor 3D CSS 360° (11 modelos PC/Servidor) + fachada unificada con PhoneViewer3D (22 modelos totales)
+│   ├── uefi.js                 # 12. Simulador UEFI/BIOS de Fase 8 PC / Fase 6 Servidor (PCSim.UEFI)
+│   ├── os-installer.js         # 13. Simulador de instalación SO-Linux 24.04 LTS + laboratorio terminal (PCSim.OSInstaller)
+│   ├── phone-calibration.js    # 14. Asistente de Calibración Post-Reparación de Fase 8 Smartphone en #calibration-layer (PCSim.PhoneCalibration)
+│   ├── compatibility.js        # 15. Reto de Compatibilidad Hardware con 6 casos prácticos (PCSim.Compatibility)
+│   ├── explore.js              # 16. Modo Explorar con 26 fichas (12 PC + 2 Servidor 2U + 12 Smartphone), filtro por plataforma, hotspots y mini-tests
+│   ├── troubleshoot.js         # 17. Modo Averías independiente con 7 casos, pitidos POST y LEDs EZ-Debug (PCSim.Troubleshoot)
+│   ├── psu-calc.js             # 18. Modo Calculadora PSU, raíles +12 V, 80 Plus y SAI/UPS (PCSim.PsuCalc)
+│   ├── benchmarks.js           # 19. Monitor de sensores, temperaturas y benchmarks solo en Modo Aprender PC/Servidor (PCSim.Benchmarks)
+│   ├── study-hub.js            # 20. Glosario buscable (48 términos, incl. Smartphone), 60 preguntas test (10 Smartphone) y Progreso Global (solo Aprender PC/Servidor)
+│   ├── pdf-report.js           # 21. Generador binario PDF 1.4, CSV (con tiempo de estudio) y verificador HWSIM offline (PCSim.PdfReport)
+│   ├── phone-stage.js          # 22. Motor visual 16:9 del Smartphone Moderno (phone_closed/phone_open/phone_rear y mapa térmico cámara de vapor)
+│   ├── stage.js                # 23. Motor de renderizado 16:9, capas de modos (#calibration-layer incl.), flujo térmico y hotspots (PCSim.Stage)
+│   └── app.js                  # 24. Controlador principal, 3 equipos, 5 modos, exclusión examen móvil, accesibilidad y ciclo de vida
 └── assets/
     ├── logo-retro-pc.svg       # Logotipo SVG (cabecera, modal bienvenida y favicon)
-    ├── stages/                 # 6 fondos 16:9 calibrados (3 PC ATX + 3 Servidor Rack 2U)
-    └── parts/                  # 39 PNG transparentes optimizados (26 PC ATX/cables/SAI + 13 Servidor Rack 2U)
+    ├── stages/                 # 9 fondos 16:9 calibrados (3 PC ATX + 3 Servidor Rack 2U + 3 Smartphone Moderno)
+    └── parts/                  # 53 PNG transparentes optimizados (26 PC ATX/cables/SAI + 13 Servidor Rack 2U + 14 en parts/phone/)
 ```
 
 ### Grafo de dependencias entre módulos
@@ -108,14 +114,14 @@ renderAll()
 ## 4. Referencia detallada módulo por módulo
 
 ### 4.1 `js/config.js`
-- **`PCSim.EQUIPMENTS`**: catálogo multi-equipo con `pc` (*PC Sobremesa ATX*, 9 fases) y `server` (*Servidor Rack 2U*, 7 fases).
+- **`PCSim.EQUIPMENTS`**: catálogo multi-equipo con `pc` (*PC Sobremesa ATX*, 9 fases, `allowExam: true`), `server` (*Servidor Rack 2U*, 7 fases, `allowExam: true`) y `phone` (*Smartphone Moderno*, 8 fases, `allowExam: false` — solo práctica guiada y exploración, excluido del Modo Examen BOJA).
 - **`PCSim.LEVELS`**: diccionario con claves `fpb`, `smr`, `asir`. Controla:
   - Ayudas visuales: `guideMode` (`'full' | 'subtle' | 'hidden'`), `showAlignCue`.
-  - Validaciones técnicas: `requireDualChannel`, `requireGpuVideo`, `requireIoShieldFirst`, `fpanelMode` (`'block' | 'pairs' | 'pins'`), `requirePowerOrder`.
+  - Validaciones técnicas: `requireDualChannel`, `requireGpuVideo`, `requireIoShieldFirst`, `fpanelMode` (`'block' | 'pairs' | 'pins'`), `requirePowerOrder`, `strictBatterySafety` (orden ESD batería en Smartphone) y `strictAdhesiveSeal` (junta IP68 obligatoria en SMR/ASIR).
   - Parámetros UEFI (`level.uefi`): `highlightTargets`, `allowAutoClock`, `requireBootSecondNvme`, `requireCsmDisabled`, `requireTpm`, `requireAdminPass`, `minPassLen`, `requireStrongPass`, `requireIommu`, `clockToleranceMin`.
   - Parámetros SO-Linux (`level.os`): `showGuides`, `allowGuidedPartition`, `requireNvmeTarget`, `requireSeparateHome`, `minEfiMb`, `minRootGb`, `minSwapGb`, `minHomeGb`, `requireStaticIp`, `requireSshServer`, `requireAdminTools`, `requireThirdPartyUpdates`, `requireLvmOrLuks`, `verifyCommands[]`, `minUserPassLen`, `requireStrongUserPass`, `forbidAutoLogin`.
   - *Nota:* la propiedad `examPenaltyPerMistake` existe en `PCSim.LEVELS` por compatibilidad histórica, pero el motor actual de calificación de exámenes utiliza los baremos específicos de `PCSim.Curriculum.DATA[levelId].scoring`.
-- **`PCSim.VIEWS`**: metadatos de las 8 vistas (`case_interior`, `motherboard_top`, `case_rear`, `server_mobo`, `server_chassis`, `server_io`, `uefi_setup`, `os_install`), incluyendo título del HUD y ruta de imagen de fondo.
+- **`PCSim.VIEWS`**: metadatos de las 12 vistas (`case_interior`, `motherboard_top`, `case_rear`, `server_mobo`, `server_chassis`, `server_io`, `uefi_setup`, `os_install`, `phone_closed`, `phone_open`, `phone_rear`, `calibration_suite`), incluyendo título del HUD y ruta de imagen de fondo.
 
 ### 4.2 `js/curriculum-andalucia.js`
 - **`PCSim.Curriculum.DATA`**: definición curricular oficial BOJA para `fpb` (Mód. 3029), `smr` (Mód. 0221) y `asir` (Mód. 0371). Cada nivel tiene **8 criterios** (incluyendo el criterio de instalación de SO-Linux: `RA3.e` en FPB, `RA4.a/c` en SMR y `RA3.d/e` en ASIR) cuya suma de `weight` es **100**.
@@ -130,7 +136,7 @@ renderAll()
 
 ### 4.3 `js/audio.js`
 - **`PCSim.Audio`**: sintetizador sin archivos externos basado en `AudioContext` (inicialización diferida tras el primer gesto del usuario).
-- Métodos: `setEnabled(val)`, `isEnabled()`, `rotate()`, `snap()`, `screw()`, `error()`, `phaseComplete()`, `postBeep()`, `beepCode(pattern)` (`'none' | 'ok' | 'ram_3long' | 'vga_1long_2short' | 'cpu_continuous' | 'overheat_siren'`).
+- Métodos: `setEnabled(val)`, `isEnabled()`, `rotate()`, `snap()`, `screw()`, `error()`, `phaseComplete()`, `postBeep()`, `heat()`, `calibrationOk()`, `beepCode(pattern)` (`'none' | 'ok' | 'ram_3long' | 'vga_1long_2short' | 'cpu_continuous' | 'overheat_siren'`).
 
 ### 4.4 `js/phases.js`
 - **`PCSim.CABLE_ICONS`**: miniaturas SVG vectoriales detalladas (con pines dorados, muescas en L, clips, rieles PWM y mazos de cables) para cables internos y pasos UEFI en la alfombrilla (también reutilizado por `explore.js`).
@@ -165,11 +171,25 @@ renderAll()
 - **`PCSim.LEARN_DETAILS`**: diccionario de **31 entradas** indexado por `step.id` (todos los pasos de las Fases 1–7) con `category`, `description`, `examples[]` y opcionalmente `viewer3d` (clave de `PCSim.Viewer3D.MODELS`).
 - Se muestra en `#learn-part-card` solo en Modo Aprender (nunca en Modo Examen ni dentro de la vista UEFI).
 
-### 4.7 `js/viewer3d.js`
-- **`PCSim.Viewer3D`**: motor CSS 3D esculpido (`transform-style: preserve-3d`) alojado en `#viewer3d-modal` (con iluminación focal de estudio y sombra de base en `.viewer3d-arena`, sin aristas tipo caja de alambre).
-- Primitivas internas: `createBox()` (prisma de 6 caras con sombreado direccional suave), `createPlane()`, `createCylinderZ()` (12 segmentos), `createTube()` (tubos cilíndricos orientables en cualquier eje para heatpipes de cobre, cables trenzados y palanca LGA), `createFinStack()` (pilas reales de aletas metálicas separadas por aire) y `createFan3D()` (cavidad profunda multi-aro con rotor animado de 9 aspas e IDs SVG únicos + rejilla circular opcional en PSU).
-- **11 modelos detallados en `MODELS`:** `mobo` (VRM multi-aleta + palanca LGA + clips DDR5 + M.2 shield + condensadores dorados), `server_mobo` (placa Dual-Socket SSI-EEB con 2×LGA + backplates, 16×DDR5 ECC azul/negro, 2×VRM, 3×PCIe x16, chip BMC y puerto IPMI), `cpu` (IHS cruciforme biselado + muescas laterales + SMD), `ram` (disipador alado + barra RGB difusora), `cooler` (11 aletas físicas + 4 heatpipes cilíndricos de cobre con 8 tapas + cable PWM cilíndrico), `gpu` (aletas físicas + 4 heatpipes cobre + shroud biselado + barra LED + 2 ventiladores profundos), `m2` (pistas PCB cobre + dedos dorados M-Key + collarín), `ssd` (carcasa aluminio cepillado biselada + Torx + roscas M3 latón + SATA en L), `psu` (toma IEC C14 3D con 3 pines latón + interruptor rojo 0/I + bloques modulares 3D + rejilla elevada), `server_psu` (módulo redundante Hot-Swap CRPS 800 W 80 Plus Platinum con peine dorado blind-mate + PMBus, toma IEC C14 3D, ventilador 40 mm, pestaña naranja, LED OK y asa metálica en D) y `connectors` (24 pines reales en ATX, división física `4+4` vs `6+2`, `4 SENSE` en `12V-2x6` y mazos cilíndricos de cables traseros).
-- API: `hasModel(modelId)`, `open(modelId, extraMeta)` y `close()`. Gestiona arrastre orbital mediante Pointer Events, zoom con rueda/botones, presets (`Isométrica`, `Frontal`, `Trasera / Inferior`, `Cantos / Conectores`), auto-giro con `requestAnimationFrame` y nota contextual dinámica según el ángulo actual (`front`, `back`, `edge`).
+### 4.7 `js/viewer3d.js` y `js/phone-viewer3d.js`
+- **`PCSim.Viewer3D`**: fachada unificada alojada en `#viewer3d-modal` que combina dos motores offline sin colisiones:
+  1. **Motor CSS 3D (`js/viewer3d.js`)** — **11 modelos de PC ATX y Servidor Rack 2U**: `mobo`, `server_mobo`, `cpu`, `ram`, `cooler`, `gpu`, `m2`, `ssd`, `psu`, `server_psu` y `connectors`.
+  2. **Motor WebGL PBR Three.js (`js/vendor/three.min.js` + `js/phone-viewer3d.js`)** — **11 maquetas PBR del Smartphone Moderno (`phone_*`)**: `phone_chassis`, `phone_display`, `phone_rear_glass`, `phone_battery`, `phone_vapor`, `phone_logic_board`, `phone_camera`, `phone_biometric`, `phone_haptic`, `phone_usbc_speaker` y `phone_tools`.
+- Cuando `PCSim.Viewer3D.open(modelId)` recibe una clave `phone_*`, oculta `.viewer3d-scene`, muestra `#viewer3d-webgl-canvas` y delega arrastre orbital, rueda, presets, zoom y auto-giro a `PCSim.PhoneViewer3D`; al abrir un modelo PC/Servidor vuelve al motor CSS 3D.
+
+### 4.7b Módulos satélite del equipo Smartphone Moderno (`phone-data.js`, `phone-stage.js`, `phone-calibration.js`, `css/phone.css`)
+- **`js/phone-data.js`**: define `PCSim.PHONE_SCREW_BITS` (`P2`, `Y000`, `3IP`, `PH000`), `PCSim.PHONE_TOOL_ICONS`, `PCSim.PHONE_PHASES` (**8 fases · 31 pasos** organizados en flujo real **Desmontaje pieza a pieza → Montaje pieza a pieza → Test Visual**):
+  - **Fases 1–4 (Desmontaje completo):**
+    1. `phone_dis_opening`: apagado directo pulsando «⏻ Apagar» en la parte inferior de la pantalla encajada al chasis (sin visor 3D), retirada de 2× Pentalobe P2, desplazamiento del teléfono a la **Cama Caliente 80 °C**, apertura con **Ventosa 3D + púas** (bisagra 3D revelando el interior), desconexión prioritaria del flex de batería y extracción directa moviendo la propia pantalla OLED abierta a la Bandeja ESD lateral.
+    2. `phone_dis_modules`: extracción pieza a pieza hacia la Bandeja ESD de Triple Cámara 48 MP + LiDAR, Módulo Biométrico 3D, Placa Lógica Apilada (SoC 3 nm) y bloque inferior (USB-C, motor háptico LRA y altavoz).
+    3. `phone_dis_battery`: extracción de Cámara de Vapor de Cobre y desmontaje real de la batería (**retirar 14× Torx Plus 3IP → pulso 12 V para despegar adhesivo → extraer bandeja metálica**, dejando el chasis 100 % vacío).
+    4. `phone_dis_rear`: calentamiento trasero en Cama 80 °C, retirada de la tapa trasera de vidrio dejando **al descubierto la bobina magnética Qi2, flex FPC y chapa Y000**, y desconexión del flex Qi2.
+  - **Fases 5–7 (Montaje completo en orden inverso):** cierre trasero Qi2/Y000/tapa, batería en bandeja + 14× 3IP + pad + cámara de vapor (Fase 5), placa lógica + biometría 3D + triple cámara 48 MP con buses FPC cara a cara (Fase 6), y bloque inferior + sello IP68 + flex OLED + reconexión de batería **en último lugar** + cierre 2× Pentalobe P2 (Fase 7).
+  - **Fase 8 (Test Visual y Calibración):** `phone_seal_calibration` (`post_calibration_run`).
+  - Incluye además `PCSim.PHONE_CONNECTORS` (6 buses FPC con SVG zócalo/cabezal y guía de puntas), `PCSim.PHONE_LEARN_DETAILS` (31 fichas fusionadas en `PCSim.LEARN_DETAILS`, con `viewer3d: null` en `prep_poweroff`) y `PCSim.PHONE_EXPLORE_ITEMS` (12 fichas anexadas a `PCSim.Explore.ITEMS`).
+- **`js/phone-stage.js`**: renderiza sobre `#stage-canvas` las vistas `phone_closed`, `phone_open` y `phone_rear` (pantalla encendida calibrada en `{x:39.75%, y:10.45%, w:20.5%, h:79.1%}` con `border-radius: 17.5% / 7.8%`, Estación Cama Caliente 80 °C, Ventosa 3D esculpida, Bandeja ESD lateral derecha de piezas desmontadas, encaje `fit-fill` exacto de `battery_tray.png`, `thermal_pad.png` en la cavidad fresada del SoC `{41.85%, 21.1%, 7.55%, 8.4%}` y `vapor_chamber.png` con recorte L transparente sobre todo el canal térmico `{53.1%, 31.3%, 6.4%, 44.8%}`, cavidad trasera Qi2 al descubierto y mapa térmico de cámara de vapor) e inyecta los controles interactivos directos (`renderInteractiveOverlays`: botón Apagar, teléfono arrastrable a cama caliente y piezas extraíbles directamente arrastrables a la Bandeja ESD).
+- **`js/phone-calibration.js`**: renderiza en `#calibration-layer` la **Suite de Test Visual y Calibración** (Fase 8) con un smartphone animado en vivo a la izquierda y 5 pruebas interactivas a la derecha (matriz OLED 120 Hz/táctil, anillo Qi2 25 W + BMS, escáner facial IR 30.000 pts, visor triple cámara OIS + LiDAR y termografía + onda háptica LRA con vibración + USB-C 10 Gbps).
+- **Reglas de exclusión del Examen y HUD móvil:** `PCSim.EQUIPMENTS.phone.allowExam = false` deshabilita el botón de Examen en la bienvenida al seleccionar Smartphone, limita `#exam-start-modal` exclusivamente a `PC ATX` y `Servidor Rack 2U` (mostrando aviso `#exam-phone-notice` si se pulsa `EXAMEN` desde el teléfono), oculta `📚 Estudio y Test`, `📊 Benchmarks` y `🧩 Compatibilidad` en el modo teléfono y muestra en el resumen final solo la verificación de taller sin opciones de examen.
 
 ### 4.8 `js/uefi.js`
 - **`PCSim.UEFI`**: implementa la Fase 8 en `#uefi-layer`.
@@ -195,13 +215,13 @@ renderAll()
 
 ### 4.11 `js/explore.js`
 - **`PCSim.Explore`**: implementa el Modo Explorar en `#explore-layer`.
-- **`ITEMS`**: 14 fichas (`exp_mobo`, `exp_cpu`, `exp_ram`, `exp_m2`, `exp_cooler`, `exp_psu`, `exp_gpu`, `exp_ssd_sata`, `exp_case`, `exp_rear`, `exp_cables`, `exp_uefi`, `exp_server_mobo`, `exp_server_psu`).
+- **`ITEMS`**: **26 fichas** etiquetadas por `equipment` (`'pc' | 'server' | 'phone'`): 12 de PC ATX, 2 de Servidor Rack 2U (`exp_server_mobo`, `exp_server_psu`) y 12 de Smartphone Moderno (inyectadas desde `PCSim.PHONE_EXPLORE_ITEMS`). Incluye filtro por plataforma (`Todas`, `🖥️ PC`, `🗄️ 2U`, `📱 Móvil`) vía `getFilteredItems(filter)`.
 - Cada ficha incluye `hotspots[]` (`num`, `x%`, `y%`, `title`, `desc`), `specs[][]`, `tips[]`, `quiz` (`q`, `options[]`, `correct`, `explain`) y opcionalmente `viewer3d`, `examples[]`, `isFullScene`, `isUefiDiagram` o `labelGuide` (guía visual de etiqueta DDR5).
 
 ### 4.11b `js/scorm.js` e `imsmanifest.xml`
 - **`PCSim.SCORM`**: wrapper SCORM 1.2 compatible con Moodle (para todos los niveles: FPB, SMR y ASIR) y 100 % inocuo en `file://` o GitHub Pages.
 - Registra el **tiempo real de uso/estudio activo** (cuando `document.visibilityState === 'visible'`) desglosado por modo (`learn`, `exam`, `explore`, `troubleshoot`, `psucalc`) en `hwsim_usage_stats_v1`, lo envía a Moodle vía `cmi.core.session_time` + `cmi.suspend_data` y reporta la calificación del Modo Examen (`cmi.core.score.raw`, `min=0`, `max=10`, `cmi.core.lesson_status = passed/failed`).
-- `imsmanifest.xml` (versión `2.0`) declara explícitamente los **68 recursos de ejecución** (HTML, CSS, 19 scripts JS y los 46 gráficos de `assets/`, incluyendo PC ATX y Servidor Rack 2U) para superar validadores estrictos SCORM 1.2 en Moodle al comprimir el contenido en `.zip`.
+- `imsmanifest.xml` (versión `2.0`) declara explícitamente los **91 recursos de ejecución** (HTML, 2 CSS, 24 scripts JS incl. `three.min.js`, y los 63 gráficos de `assets/`, incluyendo PC ATX, Servidor Rack 2U y Smartphone Moderno) para superar validadores estrictos SCORM 1.2 en Moodle.
 
 ### 4.11c `js/troubleshoot.js` (Modo Independiente `AVERÍAS`)
 - **`PCSim.Troubleshoot`**: renderiza en `#troubleshoot-layer` **7 casos guiados de taller** (`psu_off`, `ram_unseated`, `cpu_pwr_missing`, `video_on_mobo`, `overheat_fan`, `boot_order_sata`, `asir_net_down`) con banco SVG (monitor, ventilador giratorio, buzzer POST y 4 LEDs EZ-Debug `CPU/DRAM/VGA/BOOT`), pestañas de inspección (`Interior torre`, `Panel trasero`, `UEFI / SO`) y diagnóstico interactivo persistido en `hwsim_troubleshoot_v1`.
@@ -212,10 +232,10 @@ renderAll()
 ### 4.11e `js/benchmarks.js` (Solo Modo Aprender)
 - **`PCSim.Benchmarks`**: modal `#bench-modal` accesible únicamente desde `#btn-benchmarks` en **Modo Aprender** (oculto en Examen). Ofrece 3 pestañas visuales SVG: **RAM Dual Channel vs Single Channel** (reflejando `state.installedRamSlots`), **Almacenamiento NVMe vs SATA vs HDD** y **Curva Térmica Aire vs Líquida AIO 240 mm** con conmutador de flujo de aire obstruido frente al límite de 95 °C (*Thermal Throttling*).
 
-### 4.11f `js/study-hub.js` (Solo Modo Aprender)
-- **`PCSim.StudyHub`**: modal `#study-modal` accesible únicamente desde `#btn-study-hub` en **Modo Aprender** (oculto en Examen), con 3 pestañas:
-  1. **Glosario Técnico Buscable** (36 términos filtrables por texto y categoría con acceso directo al Visor 3D, incluidos componentes de Servidor Rack 2U).
-  2. **Banco de Test Teórico de 50 preguntas** (`16 FPB + 18 SMR + 16 ASIR`) con modos rápido (10 aleatorias), por nivel o banco completo (50), explicaciones técnicas y progreso en `hwsim_study_quiz_v1`.
+### 4.11f `js/study-hub.js` (Solo Modo Aprender en PC ATX y Servidor 2U)
+- **`PCSim.StudyHub`**: modal `#study-modal` accesible únicamente desde `#btn-study-hub` en **Modo Aprender** de PC ATX y Servidor Rack 2U (oculto en Examen y en el modo Smartphone Moderno), con 3 pestañas:
+  1. **Glosario Técnico Buscable** (**48 términos** filtrables por texto y categoría —incluyendo 12 términos de `📱 Smartphone` con acceso directo al Visor 3D PBR—).
+  2. **Banco de Test Teórico de 60 preguntas** (`16 FPB + 18 SMR + 16 ASIR + 10 Smartphone`) con modos rápido (10 aleatorias), por nivel/temática o banco completo (60), explicaciones técnicas y progreso en `hwsim_study_quiz_v1`.
   3. **Panel de Progreso Global y Tiempo de Estudio**: muestra tiempo total/sesión/desglose por modo (`PCSim.SCORM.getUsageStats()`) y barras unificadas de Aprender, Explorar, Compatibilidad, Averías y Test teórico.
 
 ### 4.12 `js/pdf-report.js` y `verificador.html`

@@ -16,9 +16,9 @@
 * **100 % estático y offline**: sin servidor, sin Node.js, sin compilación y sin dependencias externas (funciona abriendo `index.html` en local, desde **GitHub Pages** o subido a **Moodle**).
 * **Compatible con ratón, touchpad, tablet y pizarra digital**: admite tanto *arrastrar y soltar* como *clic en componente → clic en destino*.
 * **5 modos de trabajo independientes**:
-  * 🟦 **APRENDER**: montaje guiado en **9 fases** con autoguardado automático en `localStorage`, **Modo Pizarra Digital (`📺 Pizarra`)**, **Modo Daltonismo (`👁 Daltonismo`)**, fichas didácticas ampliadas, ejemplos comerciales actuales, botón de pistas, instrucciones paso a paso, **vista ampliada de inspección y orientación de cabezales/conectores al colocar cables**, **guía interactiva e imprimible de conectores, voltajes (ATX/AC/DC) y señales de información** (`⚡ Conectores y voltajes`), **animación didáctica de flujo de aire térmico (`🌬 Flujo aire`)**, **Monitor de Sensores, Temperaturas y Benchmarks (`📊 Benchmarks`)**, **Centro de Estudio (`📚 Estudio y Test`: Glosario buscable + Banco de 50 preguntas tipo test + Progreso Global y Tiempo de Estudio)**, **Reto de Compatibilidad Hardware** (6 presupuestos reales), asistente completo de **instalación y laboratorio en terminal de SO-Linux 24.04 LTS**, animaciones de colocación y **visor 3D interactivo 360°** para los **9 componentes clave**.
-  * 🟨 **EXAMEN (Criterios de Evaluación Andalucía + PDF/CSV Moodle + SCORM 1.2 + Verificador Docente)**: evaluación cronometrada con variaciones aleatorias por intento (ángulos, orden inicial Boot UEFI y subred IPv4 en ASIR), sin instrucciones ni salto de fase y con navegación secuencial estricta. Califica **cada Criterio de Evaluación oficial de la normativa andaluza (BOJA)**, registra el **tiempo de estudio acumulado** del alumno, envía automáticamente la nota y el tiempo de uso a **Moodle vía SCORM 1.2**, y permite descargar el **informe PDF oficial**, exportar **CSV / copiar resumen CE** y comprobar la autenticidad del código `HWSIM-...` offline mediante **`verificador.html`**.
-  * 🟧 **EXPLORAR**: banco interactivo con **14 fichas técnicas** (PC ATX y Servidor Rack 2U: Placa Dual-Socket SSI-EEB y Fuente Redundante CRPS), puntos clicables (*hotspots*) sobre los renders, guía visual para interpretar etiquetas de memoria RAM (tipo, frecuencia/PC5, latencias `CL`, voltaje JEDEC vs XMP/EXPO, ECC), preguntas rápidas de autoevaluación y acceso al **visor 3D 360°** (11 modelos).
+  * 🟦 **APRENDER**: montaje guiado multi-equipo (**PC Sobremesa ATX** en 9 fases, **Servidor Rack 2U** en 7 fases y **Smartphone Moderno** en 8 fases) con autoguardado automático en `localStorage`, **Modo Pizarra Digital (`📺 Pizarra`)**, **Modo Daltonismo (`👁 Daltonismo`)**, fichas didácticas ampliadas, ejemplos comerciales actuales, botón de pistas, instrucciones paso a paso, **inspección y orientación de cables ATX y conectores FPC**, **guía interactiva de conectores/voltajes o puntas de precisión móvil (`P2/Y000/3IP/#000`)**, **flujo térmico / mapa térmico de cámara de vapor**, **Monitor de Sensores y Benchmarks (`📊 Benchmarks`)**, **Centro de Estudio (`📚 Estudio y Test`: Glosario buscable de 48 términos + Banco de 60 preguntas tipo test con bloque Smartphone + Progreso Global)**, **Reto de Compatibilidad Hardware** (6 presupuestos reales), asistente completo de **SO-Linux 24.04 LTS**, **Asistente de Calibración Post-Reparación** (Smartphone) y **visor 3D interactivo 360°** (**22 modelos**: 11 CSS 3D de PC/Servidor + 11 WebGL PBR de Smartphone).
+  * 🟨 **EXAMEN (Criterios de Evaluación Andalucía + PDF/CSV Moodle + SCORM 1.2 + Verificador Docente)**: evaluación cronometrada para **PC Sobremesa ATX** y **Servidor Rack 2U** *(el equipo Smartphone Moderno es exclusivamente formativo y de exploración; no entra en el examen)*, con variaciones aleatorias por intento (ángulos, orden inicial Boot UEFI y subred IPv4 en ASIR), sin instrucciones ni salto de fase y con navegación secuencial estricta. Califica **cada Criterio de Evaluación oficial de la normativa andaluza (BOJA)**, registra el **tiempo de estudio acumulado** del alumno, envía automáticamente la nota y el tiempo de uso a **Moodle vía SCORM 1.2**, y permite descargar el **informe PDF oficial**, exportar **CSV / copiar resumen CE** y comprobar la autenticidad del código `HWSIM-...` offline mediante **`verificador.html`**.
+  * 🟧 **EXPLORAR**: banco interactivo con **26 fichas técnicas** con filtro por plataforma (**12 PC ATX**, **2 Servidor Rack 2U** y **12 Smartphone Moderno**), puntos clicables (*hotspots*) sobre los renders, guía visual para interpretar etiquetas de memoria RAM, preguntas rápidas de autoevaluación y acceso al **visor 3D 360°** (**22 modelos**).
   * 🟥 **AVERÍAS (Taller de Diagnóstico)**: modo independiente con **7 averías reales de taller** (sin corriente, RAM mal asentada, `CPU_PWR` desconectado, vídeo en placa vs GPU, sobrecalentamiento 98 °C, arranque UEFI/SATA y red/UFW en ASIR), con **pitidos POST sintéticos (Web Audio API)**, los 4 LEDs **EZ-Debug** (`CPU`, `DRAM`, `VGA`, `BOOT`) e inspección por zonas.
   * 🟩 **CALC. PSU/SAI (Taller Eléctrico)**: calculadora interactiva de potencia por raíles (`+12 V` vs `+5 V/+3,3 V`), margen transitorio ATX 3.1, eficiencia **80 Plus** (*Standard / Bronze / Gold / Platinum*), coste eléctrico anual y dimensionado de **SAI / UPS (`W → VA`, autonomía en minutos y PFC Activo)**.
 * **3 niveles de dificultad seleccionables**:
@@ -50,8 +50,9 @@
 8. **Configuración UEFI / BIOS**: pestañas `Main` (fecha y hora), `Boot` (secuencia de arranque y `CSM`), `Security` (`Secure Boot`, `TPM 2.0`, contraseña de administrador), `Advanced` (`VT-x / AMD-V` y `VT-d / IOMMU`) y guardado con `F10` (reinicia arrancando el instalador USB).
 9. **Instalación y Verificación de SO-Linux 24.04 LTS**: asistente interactivo de 7 pasos — idioma/teclado/zona horaria, red cableada `enp3s0` (DHCP o IPv4 estática CIDR), aplicaciones y servicios (`OpenSSH`, utilidades de red, KVM), particionado GPT sobre `/dev/nvme0n1` y `/dev/sda` con `LVM` / `LUKS` / `RAID 1`, cuenta de usuario, instalación animada, arranque **GNU GRUB 2.12 UEFI** y **mini-terminal interactiva** progresiva (FPB: `lsblk`, `ip a`; SMR: `+ free -h` y 2ª cuenta `sudo adduser`; ASIR: `+ systemctl status ssh`, `sudo adduser`, `ufw enable/allow 22/tcp`, `ss -tulpn`, `chmod`, `ping`, `cat /etc/fstab`, `htop`).
 
-### 🧊 Componentes con Visor 3D interactivo 360° (11 modelos)
-Placa Base ATX · **Placa Base Servidor Dual-Socket SSI-EEB** · Procesador (CPU) · Memoria RAM DDR5 · Disipador CPU · Tarjeta Gráfica (GPU) · SSD M.2 NVMe · Disco Duro / SSD SATA 2.5" · Fuente Modular ATX 3.1 (PSU) · **Fuente Redundante Hot-Swap CRPS 800 W (2U)** · Comparativa de Conectores de Potencia (ATX 24p / EPS 4+4 / PCIe 6+2 / 12V-2x6).
+### 🧊 Componentes con Visor 3D interactivo 360° (22 modelos)
+* **PC ATX y Servidor Rack 2U (11 maquetas CSS 3D):** Placa Base ATX · Placa Base Servidor Dual-Socket SSI-EEB · Procesador (CPU) · Memoria RAM DDR5 · Disipador CPU · Tarjeta Gráfica (GPU) · SSD M.2 NVMe · Disco Duro / SSD SATA 2.5" · Fuente Modular ATX 3.1 (PSU) · Fuente Redundante Hot-Swap CRPS 800 W (2U) · Comparativa de Conectores de Potencia.
+* **Smartphone Moderno (11 maquetas WebGL PBR 100 % offline con Three.js):** Chasis Unibody Aluminio · Pantalla OLED LTPO · Panel Trasero Vidrio + Bobina Qi2 · Batería Li-Ion en Bandeja (14× 3IP) · Cámara de Vapor de Cobre · Placa Lógica Apilada (SoC 3 nm) · Triple Cámara 48 MP + LiDAR · Módulo Biométrico 3D · Motor Háptico Lineal (LRA) · Puerto USB-C Modular + Altavoz · Kit de Precisión (`P2`, `Y000`, `3IP`, `#000`).
 
 ---
 
@@ -118,7 +119,13 @@ Esta es la opción recomendada para aulas con Moodle, porque registra de forma a
 
 ## 📋 Historial de versiones (Changelog)
 
-### `v2.0` — Taller Integral, Centro de Estudio y SCORM 1.2 Moodle *(actual)*
+### `v2.1` — Integración del equipo Smartphone Moderno (Práctica, Explorar 26 fichas y 22 modelos 3D) *(actual)*
+* **Tercer equipo seleccionable — Smartphone Moderno (`js/phone-data.js`, `js/phone-stage.js`, `js/phone-calibration.js`, `css/phone.css`):** taller interactivo en **8 fases (31 pasos)** exclusivamente para práctica y exploración (**no entra en el Modo Examen**), con secuencia real **Desmontaje pieza a pieza (Fases 1–4) → Montaje completo (Fases 5–7) → Test Visual interactivo (Fase 8)**: apagado directo en pantalla (`<25 %`), 2× Pentalobe P2, **Cama Caliente digital 80 °C**, **Ventosa 3D + púas** con bisagra revelando el interior, extracción directa moviendo cada componente a la Bandeja ESD lateral (OLED, cámaras, biometría, placa lógica, bloque inferior, cámara de vapor y batería 14× Torx Plus 3IP + pulso 12 V), retirada de tapa trasera descubriendo la **bobina magnética Qi2**, reensamblaje completo con sellado IP68 y **Suite de Test Visual** con pantalla en directo (OLED 120 Hz, Qi2/BMS, malla IR 3D, triple cámara OIS + LiDAR y termografía + háptica LRA).
+* **Visor 3D híbrido (22 modelos):** mantiene las 11 maquetas CSS 3D de PC/Servidor y suma las **11 maquetas WebGL PBR** del Smartphone Moderno (`js/vendor/three.min.js` + `js/phone-viewer3d.js`) bajo un único modal `#viewer3d-modal`.
+* **Modo Explorar ampliado a 26 fichas con filtro por plataforma** (`Todas`, `PC`, `Servidor 2U`, `Smartphone`).
+* **Centro de Estudio ampliado (`js/study-hub.js`, disponible en PC y Servidor; oculto en modo teléfono):** glosario de **48 términos** (+12 de Smartphone con acceso al Visor 3D PBR) y banco de **60 preguntas tipo test** (+10 de Smartphone).
+
+### `v2.0` — Taller Integral, Centro de Estudio y SCORM 1.2 Moodle
 * **Modo independiente `AVERÍAS` (`js/troubleshoot.js`):** 7 casos guiados de diagnóstico y reparación (sin corriente, RAM mal asentada, `CPU_PWR`, vídeo en placa vs GPU, sobrecalentamiento a 98 °C, arranque UEFI/SATA y red/UFW en ASIR) con pitidos POST sintéticos (`Web Audio API`) y los 4 LEDs EZ-Debug (`CPU`, `DRAM`, `VGA`, `BOOT`).
 * **Modo independiente `CALC. PSU/SAI` (`js/psu-calc.js`):** configurador de componentes con desglose `+12 V` vs `+5 V/+3,3 V`, recomendación ATX 3.1, eficiencia **80 Plus**, coste eléctrico anual y dimensionado de **SAI / UPS** (`VA = W / cos φ`, autonomía y PFC Activo).
 * **Monitor de Sensores y Benchmarks (`js/benchmarks.js`, solo Modo Aprender):** comparativas SVG interactivas de RAM Dual vs Single Channel, NVMe vs SATA vs HDD y curvas térmicas Aire vs Líquida AIO 240 mm con flujo obstruido.
@@ -156,31 +163,37 @@ Esta es la opción recomendada para aulas con Moodle, porque registra de forma a
 ├── README.md               # Guía funcional, despliegue y resumen del proyecto
 ├── documentación.md        # Documentación técnica completa (arquitectura, módulos y guías de modificación)
 ├── css/
-│   └── styles.css          # Estilos responsive (5 modos, Pizarra, Daltonismo WCAG, UEFI, SO-Linux, Benchmarks, Estudio y 3D)
+│   ├── styles.css          # Estilos responsive (5 modos, Pizarra, Daltonismo WCAG, UEFI, SO-Linux, Benchmarks, Estudio y 3D)
+│   └── phone.css           # Estilos específicos del Smartphone Moderno (animaciones ESD, mapa térmico, calibración, FPC y canvas WebGL)
 ├── js/
 │   ├── scorm.js                # Wrapper SCORM 1.2 para Moodle + registro de tiempo de estudio por modo
-│   ├── config.js               # Configuración de niveles (FP Básica, SMR, ASIR)
+│   ├── config.js               # Configuración de equipos (PC ATX, Rack 2U, Smartphone Moderno), niveles y vistas
 │   ├── curriculum-andalucia.js # RA y Criterios de Evaluación BOJA (3029, 0221 MME, 0371 FHW)
 │   ├── audio.js                # Efectos sonoros sintéticos y códigos de pitidos POST (Web Audio API)
-│   ├── phases.js               # Definición de las 9 fases, 43 pasos, dependencias y coordenadas
+│   ├── phases.js               # Definición de fases de PC ATX (9) y Servidor Rack 2U (7), dependencias y coordenadas
 │   ├── cable-connectors.js     # Renderizados SVG detallados, orientación cara a cara y guía de voltajes/señales de los 14 conectores
 │   ├── learn-details.js        # Fichas ampliadas y ejemplos comerciales modernos
-│   ├── viewer3d.js             # Motor 3D multi-pieza 360° (11 componentes PC y Servidor 2U)
-│   ├── uefi.js                 # Simulador interactivo de UEFI / BIOS (Fase 8)
-│   ├── os-installer.js         # Asistente de instalación, GRUB y laboratorio terminal SO-Linux 24.04 LTS (Fase 9)
+│   ├── phone-data.js           # Catálogo completo del Smartphone Moderno (8 fases/32 pasos, 4 puntas, 6 FPC, 32 fichas Aprender y 12 Explorar)
+│   ├── vendor/three.min.js     # Motor Three.js 100 % offline para maquetas WebGL PBR del Smartphone
+│   ├── phone-viewer3d.js       # 11 maquetas WebGL PBR interactivas del Smartphone Moderno
+│   ├── viewer3d.js             # Motor 3D CSS 360° (11 modelos PC/Servidor) + fachada unificada con PhoneViewer3D (22 modelos)
+│   ├── uefi.js                 # Simulador interactivo de UEFI / BIOS (Fase 8 PC / Fase 6 Servidor)
+│   ├── os-installer.js         # Asistente de instalación, GRUB y laboratorio terminal SO-Linux 24.04 LTS
+│   ├── phone-calibration.js    # Asistente interactivo de Calibración Post-Reparación (Fase 8 Smartphone)
 │   ├── compatibility.js        # Reto de Compatibilidad Hardware (6 casos de presupuestos)
-│   ├── explore.js              # Modo Explorar (14 fichas PC + Servidor 2U, hotspots, etiquetas RAM y quizzes)
+│   ├── explore.js              # Modo Explorar (26 fichas PC + Servidor 2U + Smartphone con filtro por plataforma, hotspots y quizzes)
 │   ├── troubleshoot.js         # Modo Averías (7 casos con pitidos POST, LEDs EZ-Debug e inspección)
 │   ├── psu-calc.js             # Modo Calculadora PSU, eficiencia 80 Plus y dimensionado SAI/UPS
-│   ├── benchmarks.js           # Monitor de sensores, temperaturas y benchmarks (solo Modo Aprender)
-│   ├── study-hub.js            # Glosario buscable (36 términos), banco de 50 preguntas test y Progreso Global (solo Aprender)
+│   ├── benchmarks.js           # Monitor de sensores, temperaturas y benchmarks (solo Modo Aprender PC/Servidor)
+│   ├── study-hub.js            # Glosario buscable (48 términos), banco de 60 preguntas test (incl. Smartphone) y Progreso Global
 │   ├── pdf-report.js           # Generador PDF 1.4 vectorial, CSV y verificación HWSIM offline
+│   ├── phone-stage.js          # Motor visual 16:9 del Smartphone Moderno y mapa térmico de cámara de vapor
 │   ├── stage.js                # Motor visual del escenario, capas de modos, flujo térmico y cables SVG
-│   └── app.js                  # Controlador principal, 5 modos, cronómetro, accesibilidad y estado
+│   └── app.js                  # Controlador principal, 3 equipos, 5 modos, exclusión examen móvil, accesibilidad y estado
 └── assets/
     ├── logo-retro-pc.svg   # Logotipo retro vectorial (también usado como favicon)
-    ├── stages/             # 6 escenarios base calibrados 16:9 (3 PC ATX + 3 Servidor Rack 2U)
-    └── parts/              # 39 renders PNG transparentes optimizados (26 PC ATX/cables/SAI + 13 Servidor Rack 2U)
+    ├── stages/             # 9 escenarios base calibrados 16:9 (3 PC ATX + 3 Servidor Rack 2U + 3 Smartphone Moderno)
+    └── parts/              # 53 renders PNG transparentes optimizados (26 PC ATX + 13 Servidor Rack 2U + 14 en parts/phone/)
 ```
 
 ---

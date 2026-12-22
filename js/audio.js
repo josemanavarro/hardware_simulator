@@ -100,6 +100,18 @@
     postBeep() {
       tone(1000, 0.18, 'square', 0.06, 0.05);
     },
+    /** Pulso cálido suave para aplicación térmica (80 °C) o pulso 12 V en Smartphone. */
+    heat() {
+      tone(210, 0.16, 'sine', 0.045, 0);
+      tone(265, 0.18, 'triangle', 0.04, 0.09);
+    },
+    /** Acorde ascendente limpio al superar la Calibración Post-Reparación del Smartphone. */
+    calibrationOk() {
+      tone(523.25, 0.10, 'sine', 0.06, 0);
+      tone(659.25, 0.10, 'sine', 0.06, 0.09);
+      tone(783.99, 0.10, 'sine', 0.06, 0.18);
+      tone(1046.5, 0.28, 'sine', 0.075, 0.27);
+    },
     /**
      * Reproduce un patrón sintético de códigos de pitidos POST para el Modo Averías.
      * @param {'none'|'ok'|'ram_3long'|'vga_1long_2short'|'cpu_continuous'|'overheat_siren'} pattern

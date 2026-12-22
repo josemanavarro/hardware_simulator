@@ -301,6 +301,7 @@
       const exploreLayer = document.getElementById('explore-layer');
       const tsLayer = document.getElementById('troubleshoot-layer');
       const psuLayer = document.getElementById('psucalc-layer');
+      const calLayer = document.getElementById('calibration-layer');
 
       const hideLayer = (el) => {
         if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
@@ -308,18 +309,18 @@
 
       if (state.mode === 'explore') {
         bgImg.style.visibility = 'hidden';
-        hideLayer(uefiLayer); hideLayer(osLayer); hideLayer(tsLayer); hideLayer(psuLayer);
+        hideLayer(uefiLayer); hideLayer(osLayer); hideLayer(tsLayer); hideLayer(psuLayer); hideLayer(calLayer);
         installedLayer.innerHTML = '';
         svgLayer.innerHTML = '';
         hotspotLayer.innerHTML = '';
-        viewLabel.textContent = 'Modo Explorar — Banco de Hardware';
+        viewLabel.textContent = 'Modo Explorar — Banco de Hardware (PC, Servidor y Smartphone)';
         PCSim.Explore.render(state, callbacks);
         return;
       }
 
       if (state.mode === 'troubleshoot') {
         bgImg.style.visibility = 'hidden';
-        hideLayer(uefiLayer); hideLayer(osLayer); hideLayer(exploreLayer); hideLayer(psuLayer);
+        hideLayer(uefiLayer); hideLayer(osLayer); hideLayer(exploreLayer); hideLayer(psuLayer); hideLayer(calLayer);
         installedLayer.innerHTML = '';
         svgLayer.innerHTML = '';
         hotspotLayer.innerHTML = '';
@@ -330,7 +331,7 @@
 
       if (state.mode === 'psucalc') {
         bgImg.style.visibility = 'hidden';
-        hideLayer(uefiLayer); hideLayer(osLayer); hideLayer(exploreLayer); hideLayer(tsLayer);
+        hideLayer(uefiLayer); hideLayer(osLayer); hideLayer(exploreLayer); hideLayer(tsLayer); hideLayer(calLayer);
         installedLayer.innerHTML = '';
         svgLayer.innerHTML = '';
         hotspotLayer.innerHTML = '';
@@ -342,6 +343,31 @@
       hideLayer(exploreLayer);
       hideLayer(tsLayer);
       hideLayer(psuLayer);
+
+      if (viewId === 'calibration_suite') {
+        bgImg.style.visibility = 'hidden';
+        hideLayer(uefiLayer);
+        hideLayer(osLayer);
+        installedLayer.innerHTML = '';
+        svgLayer.innerHTML = '';
+        hotspotLayer.innerHTML = '';
+        if (calLayer) calLayer.classList.remove('hidden');
+        viewLabel.textContent = viewCfg ? viewCfg.title : 'Asistente de Calibración Post-Reparación';
+        if (PCSim.PhoneCalibration) {
+          const lvl = PCSim.LEVELS[state.levelId];
+          PCSim.PhoneCalibration.render(
+            state.calibration,
+            { mode: state.mode, levelId: state.levelId, levelLabel: lvl ? lvl.shortName : 'Práctica' },
+            {
+              onProgress: () => callbacks.onCalibrationProgress && callbacks.onCalibrationProgress(),
+              onComplete: () => callbacks.onCalibrationComplete && callbacks.onCalibrationComplete()
+            }
+          );
+        }
+        return;
+      }
+
+      hideLayer(calLayer);
 
       if (viewId === 'uefi_setup') {
         bgImg.style.visibility = 'hidden';
@@ -402,9 +428,14 @@
         this.renderServerChassisView(state, installedLayer, svgLayer);
       } else if (viewId === 'server_io') {
         this.renderServerIoView(state, installedLayer, svgLayer, hotspotLayer, callbacks);
+      } else if (viewId === 'phone_closed' || viewId === 'phone_open' || viewId === 'phone_rear') {
+        if (PCSim.PhoneStage) PCSim.PhoneStage.renderInstalled(state, installedLayer, svgLayer);
       }
 
       this.renderHotspots(state, hotspotLayer, callbacks);
+      if (state.equipmentId === 'phone' && PCSim.PhoneStage && PCSim.PhoneStage.renderInteractiveOverlays) {
+        PCSim.PhoneStage.renderInteractiveOverlays(state, hotspotLayer, callbacks);
+      }
     },
 
     /** Renderiza la vista cenital de la placa base en mesa antiestática (Fase 2). */
@@ -1155,7 +1186,9 @@
       // Determinar qué pasos están pendientes Y desbloqueados en la vista actual
       const visibleSteps = phase.steps.filter((s) => {
         if (done.has(s.id)) return false;
-        if (s.subView && s.subView !== state.currentView) return false;
+        if (s.calibrationStep) return false;
+        const stepView = s.subView || phase.view;
+        if (stepView !== state.currentView) return false;
         const unlocked = (s.requires || []).every((reqId) => done.has(reqId));
         return unlocked;
       });
@@ -1218,7 +1251,7 @@
 
       // Hotspots normales de los pasos de la fase actual
       visibleSteps.forEach((step) => {
-        if (step.ramSlotStep || !step.target) return;
+        if (step.ramSlotStep || !step.target || step.directAction) return;
 
         // Solo mostramos resaltado si el paso está seleccionado, o si es el paso de pista,
         // o (en FP Básica) si no hay ninguno seleccionado pero es el siguiente paso sugerido
@@ -1234,7 +1267,7 @@
           hs.style.top = `${tgt.y}%`;
           hs.style.width = `${tgt.w}%`;
           hs.style.height = `${tgt.h}%`;
-          hs.style.zIndex = isSelected ? '15' : '5';
+          hs.style.zIndex = (step.actionType === 'extract' || step.dragPhoneToHeat) ? (isSelected ? '28' : '22') : (isSelected ? '15' : '5');
           hs.dataset.stepTarget = step.id;
 
           if ((effectiveGuideMode === 'full' && showGuide) || isHinted) {

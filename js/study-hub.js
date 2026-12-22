@@ -56,10 +56,22 @@
     { term: 'SSI-EEB / Dual-Socket', cat: 'Hardware', model3d: 'server_mobo', def: 'Factor de forma de placa base de servidor (305 × 330 mm) con dos zócalos de CPU, 16 bancos DDR5 ECC y gestión BMC integrada.' },
     { term: 'DDR5 ECC RDIMM / NUMA', cat: 'Hardware', model3d: 'server_mobo', def: 'Memoria registrada con corrección de errores de bit (ECC) repartida simétricamente entre los nodos NUMA de cada CPU en servidores.' },
     { term: 'BMC / IPMI (iDRAC / iLO)', cat: 'UEFI', model3d: 'server_mobo', def: 'Controlador de gestión fuera de banda con puerto Ethernet dedicado que ofrece consola KVM, sensores y control eléctrico remoto.' },
-    { term: 'CRPS / PSU Redundante 1+1', cat: 'Energía', model3d: 'server_psu', def: 'Módulo de alimentación Hot-Swap 80 Plus Platinum de servidor 2U que trabaja en pareja (PDU A + PDU B) sin corte ante fallos.' }
+    { term: 'CRPS / PSU Redundante 1+1', cat: 'Energía', model3d: 'server_psu', def: 'Módulo de alimentación Hot-Swap 80 Plus Platinum de servidor 2U que trabaja en pareja (PDU A + PDU B) sin corte ante fallos.' },
+    { term: 'FPC (Flexible Printed Circuit)', cat: 'Smartphone', model3d: 'phone_logic_board', def: 'Cinta flexible con pistas de cobre y cabezal multipin de alta densidad que conecta pantalla, cámaras, batería y sensores a la placa lógica móvil.' },
+    { term: 'OLED LTPO (1–120 Hz)', cat: 'Smartphone', model3d: 'phone_display', def: 'Panel orgánico autoemisivo con transistores de baja temperatura que ajusta dinámicamente la frecuencia de refresco entre 1 y 120 Hz para ahorrar batería.' },
+    { term: 'Cámara de Vapor de Cobre', cat: 'Smartphone', model3d: 'phone_vapor', def: 'Disipador plano sellado al vacío con micro-malla capilar que transfiere el calor del SoC móvil hacia el chasis de aluminio por evaporación y condensación.' },
+    { term: 'Bandeja de Batería (14× 3IP)', cat: 'Smartphone', model3d: 'phone_battery', def: 'Bastidor estructural metálico que protege la celda Li-Ion frente a perforaciones y la fija al chasis con 14 micro-tornillos Torx Plus 3IP.' },
+    { term: 'Adhesivo Electro-despegable 12 V', cat: 'Smartphone', model3d: 'phone_battery', def: 'Adhesivo técnico bajo la batería que debilita su unión química al aplicar un pulso controlado de 12 V CC, permitiendo extraerla sin apalancar.' },
+    { term: 'Carga Inalámbrica Qi2 (25 W)', cat: 'Smartphone', model3d: 'phone_rear_glass', def: 'Estándar de carga inductiva con anillo magnético de alineación alojado bajo una ventana trasera de vidrio templado junto a la antena NFC.' },
+    { term: 'Placa Lógica Apilada (SoC 3 nm)', cat: 'Smartphone', model3d: 'phone_logic_board', def: 'Diseño sándwich de doble PCB unida por marco interposer que agrupa SoC 3 nm, memoria LPDDR5X, NAND NVMe y módem 5G en mínima superficie.' },
+    { term: 'MIPI-CSI / MIPI-DSI', cat: 'Smartphone', model3d: 'phone_camera', def: 'Buses serie diferenciales de alta velocidad usados en smartphones para enlazar sensores de cámara (CSI) y paneles OLED (DSI) con el SoC.' },
+    { term: 'Actuador Háptico Lineal (LRA)', cat: 'Smartphone', model3d: 'phone_haptic', def: 'Motor vibratorio que desplaza linealmente una masa de tungsteno mediante electroimanes, generando respuesta táctil nítida en menos de 10 ms.' },
+    { term: 'Módulo Biométrico 3D (IR)', cat: 'Smartphone', model3d: 'phone_biometric', def: 'Conjunto frontal de cámara infrarroja y proyector de 30.000 puntos invisibles que crea un mapa de profundidad 3D procesado en enclave seguro.' },
+    { term: 'Estanqueidad IP68', cat: 'Smartphone', model3d: 'phone_chassis', def: 'Grado de protección frente a polvo y sumergimiento en agua; exige limpiar residuos y sustituir la junta adhesiva perimetral tras cada apertura.' },
+    { term: 'Puntas P2 / Y000 / 3IP / #000', cat: 'Smartphone', model3d: 'phone_tools', def: 'Cuatro puntas de precisión esenciales en taller móvil: Pentalobe P2 (externos), Tri-Point Y000 (blindajes FPC), Torx Plus 3IP (batería) y Phillips #000.' }
   ];
 
-  // Exactamente 50 preguntas técnicas originales (16 FPB, 18 SMR, 16 ASIR)
+  // 60 preguntas técnicas originales (16 FPB, 18 SMR, 16 ASIR y 10 Smartphone Moderno)
   const QUESTIONS = [
     // --- BLOQUE FPB (16 preguntas: Q01..Q16) ---
     { id: 'q01', level: 'fpb', topic: 'Seguridad', q: '¿Qué precaución básica evita dañar componentes electrónicos con electricidad estática (ESD)?', opts: ['Trabajar sobre una alfombra de lana', 'Usar pulsera/alfombrilla antiestática y tocar metal de la torre', 'Encender la fuente antes de colocar la RAM', 'Sujetar la CPU por sus contactos dorados'], ans: 1, exp: 'La descarga electrostática (ESD) puede dañar circuitos integrados; la alfombrilla y tocar chasis metálico descargan la estática.' },
@@ -115,7 +127,19 @@
     { id: 'q47', level: 'asir', topic: 'Energía', q: 'Si un servidor + monitor consume 490 W reales en enchufe (AC) y el SAI tiene factor de potencia `cos φ = 0,7`, ¿cuál es la potencia aparente mínima sin margen extra?', opts: ['343 VA', '490 VA', '700 VA', '1200 VA'], ans: 2, exp: 'La fórmula es `VA = W / cos φ = 490 / 0,7 = 700 VA` (añadiendo margen del 20 % se recomendaría un SAI de 850–1000 VA).' },
     { id: 'q48', level: 'asir', topic: 'Energía', q: '¿Qué tipo de salida de SAI es la más recomendable para servidores con fuente de alimentación de PFC Activo?', opts: ['Onda cuadrada básica', 'Onda senoidal pura (Line-Interactive avanzado u Online doble conversión)', 'Regleta sin batería', 'Cualquier transformador de 12 V'], ans: 1, exp: 'Las fuentes con PFC Activo pueden apagarse al conmutar con SAIs de onda cuadrada/simulada; la onda senoidal pura garantiza compatibilidad.' },
     { id: 'q49', level: 'asir', topic: 'SO-Linux', q: '¿Qué archivo de configuración de SO-Linux define los sistemas de archivos y particiones que se montan automáticamente al arrancar?', opts: ['/etc/fstab', '/etc/hostname', '/boot/grub/splash.png', '/var/log/auth.log'], ans: 0, exp: '`/etc/fstab` contiene los UUID/dispositivos, puntos de montaje (`/`, `/boot/efi`, `/home`, `swap`) y opciones de montaje al inicio.' },
-    { id: 'q50', level: 'asir', topic: 'Averías', q: 'En un servidor SO-Linux la tarjeta `enp3s0` tiene el LED verde de enlace encendido y `ip a` muestra `192.168.10.50/24`, pero `ping 8.8.8.8` falla mientras `ping 192.168.10.1` responde. ¿Qué suele fallar?', opts: ['El cable Ethernet está roto', 'La tabla de rutas (gateway por defecto) o la salida/NAT del router o DNS si falla por nombre', 'El disipador de la CPU', 'La partición /boot/efi'], ans: 1, exp: 'Si el gateway local responde, las capas física y de enlace están bien; el fallo está en enrutamiento (`ip r`), NAT del router o cortafuegos.' }
+    { id: 'q50', level: 'asir', topic: 'Averías', q: 'En un servidor SO-Linux la tarjeta `enp3s0` tiene el LED verde de enlace encendido y `ip a` muestra `192.168.10.50/24`, pero `ping 8.8.8.8` falla mientras `ping 192.168.10.1` responde. ¿Qué suele fallar?', opts: ['El cable Ethernet está roto', 'La tabla de rutas (gateway por defecto) o la salida/NAT del router o DNS si falla por nombre', 'El disipador de la CPU', 'La partición /boot/efi'], ans: 1, exp: 'Si el gateway local responde, las capas física y de enlace están bien; el fallo está en enrutamiento (`ip r`), NAT del router o cortafuegos.' },
+
+    // --- BLOQUE SMARTPHONE MODERNO (10 preguntas: Q51..Q60) ---
+    { id: 'q51', level: 'phone', topic: 'Seguridad ESD', q: 'Antes de abrir un smartphone moderno con batería de ion-litio, ¿por debajo de qué porcentaje conviene descargarla y cuál es la regla de oro ESD?', opts: ['Cargarla al 100 % y desconectar la pantalla primero', 'Descargarla por debajo del 25 %, apagar el equipo, desconectar la batería PRIMERO y reconectarla la ÚLTIMA', 'Abrir el terminal encendido para probar la pantalla', 'Usar pinzas metálicas para levantar el flex de batería'], ans: 1, exp: 'Una batería descargada (<25 %) reduce el riesgo térmico ante pinchazos, y desconectarla primero (con espátula plástica ESD) evita cortocircuitos al manipular otros flex.' },
+    { id: 'q52', level: 'phone', topic: 'Apertura', q: '¿Qué punta de destornillador de precisión retira los 2 tornillos de seguridad externos situados junto al puerto USB-C inferior?', opts: ['Phillips #2 de PC', 'Pentalobe P2 (0,8 mm)', 'Torx Plus 3IP', 'Llave Allen de 4 mm'], ans: 1, exp: 'Los dos tornillos externos inferiores utilizan cabeza de seguridad Pentalobe P2 de 0,8 mm.' },
+    { id: 'q53', level: 'phone', topic: 'Apertura', q: '¿Para qué se aplica calor controlado (~80 °C) sobre el perímetro frontal antes de colocar la ventosa y las púas de apertura?', opts: ['Para desoldar el SoC de 3 nm', 'Para reblandecer el sello adhesivo estanco IP68 sin dañar el panel OLED', 'Para cargar la bobina Qi2', 'Para calibrar el módulo biométrico 3D'], ans: 1, exp: 'El calor uniforme a unos 80 °C ablanda el adhesivo perimetral IP68 permitiendo separar la pantalla con mínima tracción y sin fracturar el cristal.' },
+    { id: 'q54', level: 'phone', topic: 'Carga inalámbrica', q: '¿Por qué un chasis unibody de aluminio incorpora una ventana trasera de vidrio templado?', opts: ['Únicamente para reducir el peso en 2 gramos', 'Porque el aluminio bloquearía el campo magnético de la carga inalámbrica Qi2 y la antena NFC', 'Para ventilar la batería con aire exterior', 'Para acceder directamente a la memoria RAM'], ans: 1, exp: 'El metal apantalla la inducción electromagnética; el inserto de vidrio permite el paso limpio del campo Qi2 (hasta 25 W) y de las comunicaciones NFC.' },
+    { id: 'q55', level: 'phone', topic: 'Batería', q: '¿Qué combinación técnica emplea el Smartphone Moderno para sustituir la batería Li-Ion de forma más segura y limpia?', opts: ['Pegamento epoxi permanente', 'Bandeja metálica estructural con 14× Torx Plus 3IP y adhesivo electro-despegable de 12 V CC', 'Tornillos ATX #6-32 y pasta térmica', 'Cinta aislante doméstica'], ans: 1, exp: 'El bastidor rígido con 14 tornillos Torx Plus 3IP protege la celda y el pulso controlado de 12 V debilita el adhesivo sin necesidad de apalancar.' },
+    { id: 'q56', level: 'phone', topic: 'Refrigeración', q: '¿Cómo funciona la cámara de vapor de cobre instalada en el interior del smartphone?', opts: ['Hace girar un ventilador centrífugo de 40 mm', 'Evapora un fluido interno sobre el SoC caliente, transporta el vapor por una micro-malla capilar y condensa transfiriendo el calor al chasis de aluminio', 'Utiliza refrigeración líquida con tubos externos', 'Enfría el teléfono desconectando el 5G'], ans: 1, exp: 'El cambio de fase líquido-vapor en circuito cerrado al vacío reparte rápidamente el calor puntual del SoC hacia toda la superficie del chasis unibody.' },
+    { id: 'q57', level: 'phone', topic: 'Arquitectura', q: '¿Qué ventaja aporta una placa lógica apilada (doble PCB en sándwich) en un smartphone?', opts: ['Permite añadir tarjetas PCIe x16', 'Reduce la superficie ocupada en el chasis para dejar mayor volumen a la batería y la cámara de vapor', 'Evita usar conectores FPC', 'Elimina la necesidad de blindajes EMI'], ans: 1, exp: 'Apilar cómputo y radiofrecuencia mediante un marco interposer compacta la placa en el tercio superior del chasis.' },
+    { id: 'q58', level: 'phone', topic: 'Buses', q: '¿Qué buses serie de alta velocidad conectan las cámaras de 48 MP y la pantalla OLED LTPO a la placa lógica mediante cables flex FPC?', opts: ['SATA III y DisplayPort externo', 'MIPI-CSI (cámaras) y MIPI-DSI (pantalla)', 'PCIe x16 y RS-232', 'Molex 4p y Ethernet RJ-45'], ans: 1, exp: 'Los estándares móviles MIPI-CSI y MIPI-DSI transportan vídeo e imagen de altísimo ancho de banda sobre cables flex FPC compactos.' },
+    { id: 'q59', level: 'phone', topic: 'Háptica', q: '¿Por qué un actuador háptico lineal (LRA) ofrece una respuesta táctil superior a un motor rotatorio clásico (ERM)?', opts: ['Porque arranca y frena en menos de 10 ms generando clics secos y precisos', 'Porque consume 100 W', 'Porque funciona sin conexión a la placa lógica', 'Porque sustituye al altavoz estéreo'], ans: 0, exp: 'El actuador lineal oscila una masa de tungsteno en línea recta alcanzando resonancia y deteniéndose casi instantáneamente.' },
+    { id: 'q60', level: 'phone', topic: 'Cierre y Calibración', q: 'Tras sustituir pantalla, batería o cámaras en un smartphone moderno, ¿qué dos pasos finales son obligatorios?', opts: ['Formatear en FAT32 y activar CSM', 'Sustituir el marco adhesivo perimetral IP68 y ejecutar el Asistente de Calibración Post-Reparación', 'Dejar el marco sin adhesivo y desconectar la batería', 'Cambiar la fuente a 80 Plus Platinum'], ans: 1, exp: 'La junta nueva devuelve la estanqueidad IP68 y la calibración empareja sensores ambientales, telemetría BMS, biometría 3D y estabilización OIS.' }
   ];
 
   function loadQuizStore() {
@@ -209,11 +233,12 @@
       { id: 'Hardware', lbl: 'Hardware' },
       { id: 'Energía', lbl: 'Energía y Cables' },
       { id: 'UEFI', lbl: 'UEFI / BIOS' },
-      { id: 'Linux', lbl: 'SO-Linux y Redes' }
+      { id: 'Linux', lbl: 'SO-Linux y Redes' },
+      { id: 'Smartphone', lbl: '📱 Smartphone' }
     ];
     return `
       <div class="study-gloss-bar">
-        <input type="search" id="study-gloss-search" class="study-search-input" value="${ui.search.replace(/"/g, '&quot;')}" placeholder="Buscar término (ej. LGA, VRM, Dual Channel, NVMe, GPT, UFW, SAI)..." />
+        <input type="search" id="study-gloss-search" class="study-search-input" value="${ui.search.replace(/"/g, '&quot;')}" placeholder="Buscar término (ej. LGA, VRM, NVMe, GPT, FPC, Qi2, Cámara de Vapor, IP68)..." />
         <div class="study-cat-pills">
           ${cats.map((c) => `<button type="button" class="study-cat-btn${ui.cat === c.id ? ' active' : ''}" data-gloss-cat="${c.id}">${c.lbl}</button>`).join('')}
         </div>
@@ -242,7 +267,8 @@
           <button type="button" class="study-qmode-btn${ui.quizMode === 'fpb' ? ' active' : ''}" data-qmode="fpb">FP Básica (16)</button>
           <button type="button" class="study-qmode-btn${ui.quizMode === 'smr' ? ' active' : ''}" data-qmode="smr">SMR (18)</button>
           <button type="button" class="study-qmode-btn${ui.quizMode === 'asir' ? ' active' : ''}" data-qmode="asir">ASIR (16)</button>
-          <button type="button" class="study-qmode-btn${ui.quizMode === 'all50' ? ' active' : ''}" data-qmode="all50">📚 Banco completo (50)</button>
+          <button type="button" class="study-qmode-btn${ui.quizMode === 'phone' ? ' active' : ''}" data-qmode="phone">📱 Smartphone (10)</button>
+          <button type="button" class="study-qmode-btn${ui.quizMode === 'all50' ? ' active' : ''}" data-qmode="all50">📚 Banco completo (${QUESTIONS.length})</button>
         </div>
         <div class="study-quiz-meta">
           <span>Aciertos: <strong>${correctCount}/${answeredIds.length}</strong></span>
@@ -261,7 +287,7 @@
       <div class="study-q-card">
         <div class="study-q-top">
           <span class="study-q-num">Pregunta ${ui.quizIdx + 1} de ${total}</span>
-          <span class="study-q-tags">${q.level.toUpperCase()} · ${q.topic}</span>
+          <span class="study-q-tags">${q.level === 'phone' ? 'SMARTPHONE' : q.level.toUpperCase()} · ${q.topic}</span>
         </div>
         <h3 class="study-q-text">${q.q}</h3>
         <div class="study-q-opts">
@@ -303,11 +329,12 @@
     };
     const fmt = (s) => (PCSim.SCORM ? PCSim.SCORM.formatTimeHuman(s) : `${s} s`);
 
-    const totalSteps = (PCSim.PHASES || []).reduce((a, p) => a + p.steps.length, 0) || 43;
+    const activePhases = (PCSim.getPhases && ui.appStateRef) ? PCSim.getPhases(ui.appStateRef.equipmentId) : (PCSim.PHASES || []);
+    const totalSteps = activePhases.reduce((a, p) => a + p.steps.length, 0) || 43;
     const doneSteps = ui.appStateRef && ui.appStateRef.completedSteps ? ui.appStateRef.completedSteps.size : 0;
     const learnPct = Math.round((doneSteps / totalSteps) * 100);
 
-    const expTotal = (PCSim.Explore && PCSim.Explore.ITEMS.length) || 12;
+    const expTotal = (PCSim.Explore && PCSim.Explore.ITEMS.length) || 26;
     const expDone = ui.appStateRef && ui.appStateRef.explore ? ui.appStateRef.explore.visitedIds.size : 0;
     const expPct = Math.round((expDone / expTotal) * 100);
 
@@ -324,7 +351,7 @@
       { title: 'Modo Explorar (Fichas técnicas)', meta: `${expDone}/${expTotal} piezas`, pct: expPct },
       { title: 'Reto de Compatibilidad Hardware', meta: `${compatDone}/${compatTotal} casos`, pct: compatPct },
       { title: 'Modo Averías (Taller diagnóstico)', meta: `${tsProg.solved}/${tsProg.total} averías`, pct: tsProg.pct },
-      { title: 'Banco Test Teórico (50 preguntas)', meta: `${quizStore.masteredIds.size}/${QUESTIONS.length} dominadas`, pct: quizPct }
+      { title: `Banco Test Teórico (${QUESTIONS.length} preguntas)`, meta: `${quizStore.masteredIds.size}/${QUESTIONS.length} dominadas`, pct: quizPct }
     ];
 
     return `

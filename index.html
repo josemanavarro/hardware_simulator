@@ -27,7 +27,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hardware Simulator — Simulador Interactivo de Montaje PC</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-retro-pc.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=14" />
+  <link rel="stylesheet" href="css/styles.css?v=15" />
+  <link rel="stylesheet" href="css/phone.css?v=2" />
 </head>
 <body>
   <!-- PANTALLA / MODAL DE INICIO EN 2 PASOS (NIVEL + SELECCIÓN DE ACTIVIDAD) -->
@@ -41,7 +42,7 @@
             <span class="brand-sub">MONTAJE DE EQUIPOS, UEFI &amp; SO-LINUX</span>
           </div>
         </div>
-        <div class="welcome-badge">v2.0 · PC Moderno ATX</div>
+        <div class="welcome-badge">v2.1 · PC ATX · Rack 2U · Smartphone</div>
       </div>
 
       <div class="welcome-body">
@@ -67,7 +68,7 @@
             <span class="step-note">Ajusta plataforma, ayudas y rigor en Aprender y Examen</span>
           </div>
 
-          <div class="equipment-segment-bar" id="equipment-selector" role="group" aria-label="Selector de equipo a montar">
+          <div class="equipment-segment-bar three-cols" id="equipment-selector" role="group" aria-label="Selector de equipo a montar">
             <button type="button" class="equipment-card selected" data-equipment="pc" aria-pressed="true">
               <span class="eq-icon" aria-hidden="true">🖥️</span>
               <div class="eq-meta">
@@ -82,6 +83,16 @@
               <div class="eq-meta">
                 <strong>Servidor Rack 2U</strong>
                 <span>7 fases · Dual-CPU, ECC, Hot-Swap, RAID 1+1 PSU y BMC</span>
+              </div>
+              <span class="level-check" aria-hidden="true">✓</span>
+            </button>
+
+            <button type="button" class="equipment-card phone-eq-card" data-equipment="phone" aria-pressed="false">
+              <span class="eq-icon" aria-hidden="true">📱</span>
+              <div class="eq-meta">
+                <strong>Smartphone Moderno</strong>
+                <span>8 fases · Apertura frontal, Qi2, 14× 3IP y calibración</span>
+                <span class="eq-practice-pill">Solo práctica y exploración</span>
               </div>
               <span class="level-check" aria-hidden="true">✓</span>
             </button>
@@ -196,7 +207,7 @@
             <button type="button" id="btn-welcome-explore" class="action-tile secondary tile-explore">
               <span class="tile-icon-sm" aria-hidden="true">🔍</span>
               <strong class="tile-title-sm">Explorar piezas</strong>
-              <span class="tile-sub-sm">14 fichas y visor 3D</span>
+              <span class="tile-sub-sm">26 fichas y visor 3D</span>
             </button>
 
             <button type="button" id="btn-welcome-troubleshoot" class="action-tile secondary tile-troubleshoot">
@@ -245,7 +256,7 @@
         <div class="bar-title-group">
           <span class="bar-title" id="top-bar-title">Simulador de Montaje PC</span>
           <span class="bar-divider">|</span>
-          <button type="button" id="btn-change-equipment" class="level-indicator-btn equipment-indicator-btn" title="Cambiar equipo (PC Sobremesa ATX / Servidor Rack 2U)">
+          <button type="button" id="btn-change-equipment" class="level-indicator-btn equipment-indicator-btn" title="Cambiar equipo (PC Sobremesa ATX / Servidor Rack 2U / Smartphone Moderno)">
             <span id="current-equipment-label">🖥️ PC ATX</span>
             <span class="caret">▾</span>
           </button>
@@ -316,7 +327,7 @@
 
         <button type="button" class="mode-header mode-explore" data-mode="explore" id="btn-mode-explore">
           <span>EXPLORAR</span>
-          <span class="mode-tag" id="tag-mode-explore">14 fichas</span>
+          <span class="mode-tag" id="tag-mode-explore">26 fichas</span>
         </button>
 
         <button type="button" class="mode-header mode-troubleshoot" data-mode="troubleshoot" id="btn-mode-troubleshoot">
@@ -349,7 +360,7 @@
               <button type="button" id="btn-benchmarks" class="hud-btn bench-btn" title="Monitor de sensores térmicos y benchmarks comparativos (solo Modo Aprender)">
                 📊 Benchmarks
               </button>
-              <button type="button" id="btn-study-hub" class="hud-btn study-btn" title="Glosario técnico buscable, banco de 50 preguntas test y progreso global (solo Modo Aprender)">
+              <button type="button" id="btn-study-hub" class="hud-btn study-btn" title="Glosario técnico buscable, banco de 60 preguntas test y progreso global (solo Modo Aprender)">
                 📚 Estudio y Test
               </button>
               <button type="button" id="btn-airflow" class="hud-btn airflow-btn" title="Mostrar u ocultar animación de flujo de aire frío/caliente en la torre" aria-pressed="false">
@@ -398,6 +409,9 @@
 
             <!-- Capa interactiva Modo CALC. PSU/SAI (eficiencia 80 Plus y autonomía SAI) -->
             <div id="psucalc-layer" class="psucalc-layer hidden"></div>
+
+            <!-- Capa interactiva Fase 8 Smartphone: Asistente de Calibración Post-Reparación -->
+            <div id="calibration-layer" class="calibration-layer hidden"></div>
 
             <!-- TARJETA DIDÁCTICA DE COMPONENTE (MODO APRENDER: explicación ampliada + ejemplos modernos + botón 3D) -->
             <div id="learn-part-card" class="learn-part-card hidden" aria-live="polite">
@@ -599,6 +613,9 @@
 
         <!-- Cuadrícula de tarjetas visuales de conectores -->
         <div id="cguide-grid" class="cguide-grid"></div>
+
+        <!-- Vista alternativa Smartphone: Puntas de precisión y mapa de conectores FPC -->
+        <div id="cguide-phone-body" class="hidden"></div>
       </div>
     </div>
   </div>
@@ -618,14 +635,14 @@
     </div>
   </div>
 
-  <!-- MODAL GLOSARIO, TEST 50 PREGUNTAS Y PROGRESO GLOBAL (SOLO MODO APRENDER) -->
+  <!-- MODAL GLOSARIO, TEST 60 PREGUNTAS Y PROGRESO GLOBAL (SOLO MODO APRENDER) -->
   <div id="study-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="study-title">
     <div class="dialog-card study-card-modal">
       <div class="dialog-header cguide-header">
         <div>
           <span class="cable-align-kicker">MODO APRENDER · CENTRO DE ESTUDIO Y AUTOEVALUACIÓN</span>
-          <h2 id="study-title">Glosario Técnico, Banco de 50 Preguntas y Progreso</h2>
-          <p class="dialog-sub">Consulta términos clave con acceso al visor 3D, practica con 50 preguntas tipo test (FPB/SMR/ASIR) y revisa tu tiempo real de estudio.</p>
+          <h2 id="study-title">Glosario Técnico, Banco de 60 Preguntas y Progreso</h2>
+          <p class="dialog-sub">Consulta términos clave con acceso al visor 3D, practica con 60 preguntas tipo test (FPB/SMR/ASIR y Smartphone) y revisa tu tiempo real de estudio.</p>
         </div>
         <button type="button" class="dialog-close" data-close-modal="study-modal" title="Cerrar centro de estudio (Esc)">✕</button>
       </div>
@@ -699,6 +716,9 @@
         <button type="button" class="dialog-close" data-close-modal="exam-start-modal">✕</button>
       </div>
       <form id="exam-start-form" class="exam-form">
+        <div id="exam-phone-notice" class="exam-phone-notice hidden">
+          📱 <strong>Nota:</strong> el equipo <em>Smartphone Moderno</em> es solo para práctica y exploración de componentes (no entra en el examen). Selecciona <strong>PC Sobremesa ATX</strong> o <strong>Servidor Rack 2U</strong> para realizar la evaluación oficial.
+        </div>
         <div class="exam-fields-grid">
           <label class="form-field">
             <span>Nombre y apellidos del alumno/a *</span>
@@ -794,7 +814,7 @@
 
           <div class="bios-grid">
             <div class="bios-box">
-              <h3>Hardware y UEFI detectados</h3>
+              <h3 id="bios-hw-heading">Hardware y UEFI detectados</h3>
               <ul id="bios-hw-list">
                 <li><strong>CPU:</strong> Desktop Processor 8-Core @ 4.6 GHz — Temp: 34 °C</li>
                 <li id="bios-ram-line"><strong>Memoria:</strong> 32 GB DDR5 (Dual Channel A2/B2)</li>
@@ -918,23 +938,28 @@
        3) cable-connectors + learn-details + viewer3d + uefi + os-installer + compatibility + explore + pdf-report + stage (módulos de dominio/vista)
        4) app.js (controlador principal que enlaza todo al dispararse DOMContentLoaded) -->
   <script src="js/scorm.js?v=10"></script>
-  <script src="js/config.js?v=13"></script>
+  <script src="js/config.js?v=14"></script>
   <script src="js/curriculum-andalucia.js?v=13"></script>
-  <script src="js/audio.js?v=10"></script>
-  <script src="js/phases.js?v=15"></script>
+  <script src="js/audio.js?v=11"></script>
+  <script src="js/phases.js?v=16"></script>
   <script src="js/cable-connectors.js?v=13"></script>
   <script src="js/learn-details.js?v=14"></script>
-  <script src="js/viewer3d.js?v=14"></script>
+  <script src="js/phone-data.js?v=2"></script>
+  <script src="js/vendor/three.min.js"></script>
+  <script src="js/phone-viewer3d.js?v=1"></script>
+  <script src="js/viewer3d.js?v=15"></script>
   <script src="js/uefi.js?v=13"></script>
   <script src="js/os-installer.js?v=13"></script>
+  <script src="js/phone-calibration.js?v=1"></script>
   <script src="js/compatibility.js?v=10"></script>
-  <script src="js/explore.js?v=14"></script>
+  <script src="js/explore.js?v=15"></script>
   <script src="js/troubleshoot.js?v=10"></script>
   <script src="js/psu-calc.js?v=11"></script>
   <script src="js/benchmarks.js?v=10"></script>
-  <script src="js/study-hub.js?v=14"></script>
+  <script src="js/study-hub.js?v=15"></script>
   <script src="js/pdf-report.js?v=13"></script>
-  <script src="js/stage.js?v=15"></script>
-  <script src="js/app.js?v=13"></script>
+  <script src="js/phone-stage.js?v=2"></script>
+  <script src="js/stage.js?v=16"></script>
+  <script src="js/app.js?v=14"></script>
 </body>
 </html>

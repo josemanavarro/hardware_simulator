@@ -1570,6 +1570,13 @@
     arena.dataset.bound = '1';
 
     arena.addEventListener('pointerdown', (e) => {
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) {
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        arena.setPointerCapture(e.pointerId);
+        return;
+      }
       stopAutoSpin();
       dragging = true;
       lastX = e.clientX;
@@ -1583,6 +1590,10 @@
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) {
+        PCSim.PhoneViewer3D.dragDelta(dx, dy);
+        return;
+      }
       rotY += dx * 0.65;
       rotX = Math.max(-88, Math.min(88, rotX - dy * 0.55));
       updateTransform();
@@ -1594,17 +1605,24 @@
 
     arena.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) {
+        PCSim.PhoneViewer3D.wheelZoom(e.deltaY);
+        return;
+      }
       scale = Math.max(0.65, Math.min(1.65, scale + (e.deltaY < 0 ? 0.1 : -0.1)));
       updateTransform();
     }, { passive: false });
 
     document.getElementById('v3d-preset-front').addEventListener('click', () => {
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) { PCSim.PhoneViewer3D.setPreset('front'); return; }
       stopAutoSpin(); rotX = -8; rotY = 0; scale = 1; updateTransform();
     });
     document.getElementById('v3d-preset-back').addEventListener('click', () => {
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) { PCSim.PhoneViewer3D.setPreset('back'); return; }
       stopAutoSpin(); rotX = -8; rotY = 180; scale = 1; updateTransform();
     });
     document.getElementById('v3d-preset-edge').addEventListener('click', () => {
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) { PCSim.PhoneViewer3D.setPreset('edge'); return; }
       stopAutoSpin();
       rotX = currentModel.edgeRot.x;
       rotY = currentModel.edgeRot.y;
@@ -1612,6 +1630,7 @@
       updateTransform();
     });
     document.getElementById('v3d-preset-iso').addEventListener('click', () => {
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) { PCSim.PhoneViewer3D.setPreset('iso'); return; }
       stopAutoSpin();
       rotX = currentModel.defaultRot.x;
       rotY = currentModel.defaultRot.y;
@@ -1619,6 +1638,7 @@
       updateTransform();
     });
     document.getElementById('v3d-btn-spin').addEventListener('click', (e) => {
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) { PCSim.PhoneViewer3D.toggleSpin(); return; }
       if (autoSpin) {
         stopAutoSpin();
       } else {
@@ -1628,9 +1648,11 @@
       }
     });
     document.getElementById('v3d-zoom-in').addEventListener('click', () => {
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) { PCSim.PhoneViewer3D.zoomBy(0.16); return; }
       scale = Math.min(1.65, scale + 0.15); updateTransform();
     });
     document.getElementById('v3d-zoom-out').addEventListener('click', () => {
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.isActive()) { PCSim.PhoneViewer3D.zoomBy(-0.16); return; }
       scale = Math.max(0.65, scale - 0.15); updateTransform();
     });
   }
@@ -1639,14 +1661,24 @@
     MODELS,
 
     hasModel(modelId) {
-      return !!MODELS[modelId];
+      return !!MODELS[modelId] || !!(PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.hasModel(modelId));
     },
 
     open(modelId, extraMeta) {
-      const model = MODELS[modelId];
-      if (!model) return;
       bindOnce();
       stopAutoSpin();
+
+      // Delegación transparente al motor Three.js PBR para las 11 maquetas del Smartphone Moderno
+      if (PCSim.PhoneViewer3D && PCSim.PhoneViewer3D.hasModel(modelId)) {
+        currentModel = null;
+        PCSim.PhoneViewer3D.open(modelId, extraMeta);
+        return;
+      }
+
+      if (PCSim.PhoneViewer3D) PCSim.PhoneViewer3D.close();
+
+      const model = MODELS[modelId];
+      if (!model) return;
       currentModel = model;
       rotX = model.defaultRot.x;
       rotY = model.defaultRot.y;
@@ -1672,6 +1704,7 @@
 
     close() {
       stopAutoSpin();
+      if (PCSim.PhoneViewer3D) PCSim.PhoneViewer3D.close();
       document.getElementById('viewer3d-modal').classList.remove('active');
     }
   };

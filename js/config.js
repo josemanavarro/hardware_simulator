@@ -27,6 +27,7 @@
       shortName: 'PC ATX',
       icon: '🖥️',
       phasesCount: 9,
+      allowExam: true,
       badge: '9 fases · ATX + UEFI + SO-Linux',
       learnSub: 'Práctica guiada en 9 fases: montaje ATX, UEFI/BIOS y SO-Linux.',
       examSub: 'Evaluación cronometrada de PC ATX con nota BOJA e informe PDF para Moodle.'
@@ -37,9 +38,21 @@
       shortName: 'Rack 2U',
       icon: '🗄️',
       phasesCount: 7,
+      allowExam: true,
       badge: '7 fases · Dual-Socket, ECC, RAID, 1+1 PSU y BMC',
       learnSub: 'Montaje CPD en 7 fases: Dual-CPU, DDR5 ECC, Hot-Swap, RAID, BMC y Linux Server.',
       examSub: 'Evaluación cronometrada de Servidor Rack 2U con nota BOJA e informe PDF.'
+    },
+    phone: {
+      id: 'phone',
+      name: 'Smartphone Moderno',
+      shortName: 'Smartphone',
+      icon: '📱',
+      phasesCount: 8,
+      allowExam: false,
+      badge: '8 fases · Práctica y Exploración (no entra en examen)',
+      learnSub: 'Taller móvil en 8 fases: desmontaje pieza a pieza, montaje completo y test visual interactivo.',
+      examSub: 'El equipo Smartphone Moderno es solo de práctica y exploración (el examen evalúa PC ATX o Servidor Rack 2U).'
     }
   };
 
@@ -67,6 +80,8 @@
       requireIoShieldFirst: false, // Permite chapa I/O o placa con aviso suave
       fpanelMode: 'block',         // Conector único simplificado (1 clic)
       requirePowerOrder: false,    // Permite conectar cable AC en cualquier orden
+      strictBatterySafety: false,  // En Smartphone: aviso educativo de orden ESD batería
+      strictAdhesiveSeal: false,   // En Smartphone: aviso educativo de junta IP68
       allowHints: true,
       examPenaltyPerMistake: 0.35,
       uefi: {
@@ -112,6 +127,8 @@
       requireIoShieldFirst: true,  // Obligatorio poner chapa I/O antes de la placa
       fpanelMode: 'pairs',         // Modal zoom F_PANEL conectando por pares etiquetados
       requirePowerOrder: false,    // Recomienda cable AC al final
+      strictBatterySafety: true,   // En Smartphone: desconectar batería primero y conectar última
+      strictAdhesiveSeal: true,    // En Smartphone: sello IP68 obligatorio antes de cerrar pantalla
       allowHints: true,
       examPenaltyPerMistake: 0.5,
       uefi: {
@@ -157,6 +174,8 @@
       requireIoShieldFirst: true,  // Obligatorio poner chapa I/O antes de la placa
       fpanelMode: 'pins',          // Modal zoom F_PANEL pin a pin con polaridad +/-
       requirePowerOrder: true,     // Obligatorio conectar cable AC al final de todos los cables
+      strictBatterySafety: true,   // En Smartphone: protocolo ESD estricto de batería
+      strictAdhesiveSeal: true,    // En Smartphone: marco adhesivo IP68 obligatorio
       allowHints: true,            // Pistas disponibles pero quedan registradas en el resumen
       examPenaltyPerMistake: 0.6,
       uefi: {
@@ -238,6 +257,26 @@
     os_install: {
       id: 'os_install',
       title: 'Instalador de Sistema Operativo — SO-Linux 24.04 LTS',
+      bg: ''
+    },
+    phone_closed: {
+      id: 'phone_closed',
+      title: 'Banco ESD — Frontal Smartphone Moderno (Apertura por Pantalla)',
+      bg: 'assets/stages/stage_phone_closed.png'
+    },
+    phone_open: {
+      id: 'phone_open',
+      title: 'Chasis Unibody Abierto — Interior Modular Smartphone',
+      bg: 'assets/stages/stage_phone_open.png'
+    },
+    phone_rear: {
+      id: 'phone_rear',
+      title: 'Cara Trasera — Aluminio Unibody y Ventana Vidrio Qi2',
+      bg: 'assets/stages/stage_phone_rear.png'
+    },
+    calibration_suite: {
+      id: 'calibration_suite',
+      title: 'Test Visual y Calibración — Smartphone',
       bg: ''
     }
   };
